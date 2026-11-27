@@ -23,6 +23,9 @@ jobs:
         with:
           node-version: 22
       - uses: oven-sh/setup-bun@v2
+        with:
+          # package.json pins bun@1.3.5; the Prisma deploy needs bun >= 1.3.10
+          bun-version: latest
       - id: deploy
         uses: prisma/cloud-deploy-action@v1
         with:
