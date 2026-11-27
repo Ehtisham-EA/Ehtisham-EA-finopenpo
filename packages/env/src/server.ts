@@ -7,6 +7,8 @@ export const env = createEnv({
     DATABASE_URL: z.string().min(1).optional(),
     BETTER_AUTH_SECRET: z.string().min(1).default("dev-secret-key-change-in-production"),
     BASE_URL: z.string().url().default("http://localhost"),
+    // Public URL of the web app when it is hosted on its own domain (no /app basePath).
+    BETTER_AUTH_URL: z.string().url().optional(),
     CORS_ORIGIN: z.string().url().optional(),
     NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   },
@@ -18,6 +20,7 @@ const base = env.BASE_URL.replace(/\/$/, "");
 const isDev = base === "http://localhost";
 
 export const serverUrls = {
-  betterAuthUrl: isDev ? "http://localhost:3001" : `${base}/app`,
+  betterAuthUrl:
+    env.BETTER_AUTH_URL ?? (isDev ? "http://localhost:3001" : `${base}/app`),
   landingUrl: isDev ? undefined : base,
 } as const;

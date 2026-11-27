@@ -76,3 +76,9 @@ apps/docs/.source/
 
 # Manual fiscal test scripts (contain sensitive data)
 packages/fiscal/src/manual-*.ts
+
+# Prisma Composer local state
+.prisma/
+.prisma-composer/
+.alchemy/
+!/apps/web/drizzle/

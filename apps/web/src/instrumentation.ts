@@ -1,5 +1,15 @@
 export async function register() {
 	if (process.env.NEXT_RUNTIME === "nodejs") {
+		// On Prisma Compute: expose the platform's DB URL and auth settings as env vars.
+		const { applyComputeRuntimeConfig } = await import("@/lib/runtime-config");
+		await applyComputeRuntimeConfig();
+
+		// Hosted Postgres: create/upgrade tables before anything queries them.
+		if (process.env.DATABASE_URL) {
+			const { runMigrations } = await import("@/lib/db/migrate");
+			await runMigrations();
+		}
+
 		// Boot dos addons antes de qualquer request (setup + contexto)
 		const { bootAddons, seedInstalledAddons } = await import(
 			"@/lib/addons/bootstrap"
