@@ -14,8 +14,14 @@ export async function applyComputeRuntimeConfig(): Promise<boolean> {
 		process.env.BETTER_AUTH_SECRET ??= input.authSecret.expose();
 		process.env.BETTER_AUTH_URL ??= String(input.authUrl);
 		process.env.NODE_ENV ??= "production";
+		console.log("[runtime-config] using Prisma Compute database and auth settings");
 		return true;
-	} catch {
+	} catch (err) {
+		// Expected outside Prisma Compute; logged so a misconfiguration is visible.
+		console.log(
+			"[runtime-config] Prisma Compute settings not available:",
+			err instanceof Error ? err.message : err,
+		);
 		return false;
 	}
 }
