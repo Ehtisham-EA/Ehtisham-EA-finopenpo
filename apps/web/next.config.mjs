@@ -27,6 +27,10 @@ const nextConfig = {
     "pg",
     "@prisma/composer",
     "@prisma/composer-prisma-cloud",
+    // one shared copy for service.input() schema validation
+    "arktype",
+    "@ark/schema",
+    "@ark/util",
   ],
   typescript: {
     ignoreBuildErrors: true,
