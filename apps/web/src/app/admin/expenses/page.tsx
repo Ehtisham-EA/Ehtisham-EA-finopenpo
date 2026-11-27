@@ -46,7 +46,7 @@ export default function ExpensesPage() {
 	const refresh = () => {
 		qc.invalidateQueries(trpc.expenses.list.queryOptions({}));
 		qc.invalidateQueries(trpc.expenses.pendingPaidOuts.queryOptions());
-		qc.invalidateQueries(trpc.overview.get.queryOptions);
+		qc.invalidateQueries({ queryKey: trpc.overview.get.queryKey() });
 	};
 	const onError = (e: { message: string }) => toast.error(e.message);
 	const create = useMutation(trpc.expenses.create.mutationOptions({ onSuccess: () => { refresh(); setDraft(null); toast.success(t("saved")); }, onError }));

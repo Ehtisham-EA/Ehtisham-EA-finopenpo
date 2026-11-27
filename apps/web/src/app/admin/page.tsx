@@ -56,8 +56,8 @@ export default function DashboardPage() {
 	const scopeLabel = me.locationIds === null ? t("allLocations") : data.locations.map((l) => l.name).join(", ");
 	const finance = me.role === "finance";
 	const sections = finance
-		? [<MoneyOwed key="owed" data={data} t={t} />, <Expenses key="exp" data={data} t={t} money={money} />, <Sales key="sales" data={data} t={t} money={money} />, <Pnl key="pnl" data={data} t={t} money={money} scoped={me.locationIds !== null} />]
-		: [<Sales key="sales" data={data} t={t} money={money} />, <Pnl key="pnl" data={data} t={t} money={money} scoped={me.locationIds !== null} />, <MoneyOwed key="owed" data={data} t={t} />, <Stock key="stock" data={data} t={t} money={money} />, <Expenses key="exp" data={data} t={t} money={money} />];
+		? [<MoneyOwed key="owed" data={data} t={t} money={money} />, <Expenses key="exp" data={data} t={t} money={money} />, <Sales key="sales" data={data} t={t} money={money} />, <Pnl key="pnl" data={data} t={t} money={money} scoped={me.locationIds !== null} />]
+		: [<Sales key="sales" data={data} t={t} money={money} />, <Pnl key="pnl" data={data} t={t} money={money} scoped={me.locationIds !== null} />, <MoneyOwed key="owed" data={data} t={t} money={money} />, <Stock key="stock" data={data} t={t} money={money} />, <Expenses key="exp" data={data} t={t} money={money} />];
 
 	return (
 		<div className="grid gap-4">
@@ -146,7 +146,7 @@ function Sales({ data, t, money }: { data: Overview; t: T; money: (c: number) =>
 	);
 }
 
-function Pnl({ data, t, money, scoped }: { data: Overview; t: T; money: (c: number) => string; scoped: boolean }) {
+function Pnl({ data, t, money }: { data: Overview; t: T; money: (c: number) => string; scoped?: boolean }) {
 	const p = data.profitAndLoss;
 	if (!p) return null;
 	const rows: [string, number, boolean?][] = [
@@ -171,16 +171,27 @@ function Pnl({ data, t, money, scoped }: { data: Overview; t: T; money: (c: numb
 						</div>
 					))}
 				</dl>
-				<p className="mt-3 text-xs text-muted-foreground">{scoped ? t("expensesScopedNote") : t("expensesNote")}</p>
+				<p className="mt-3 text-xs text-muted-foreground">{t("expensesNote")}</p>
 			</CardContent>
 		</Card>
 	);
 }
 
-function MoneyOwed({ data, t }: { data: Overview; t: T }) {
-	if (!data.receivables && !data.payables) return null;
+function MoneyOwed({ data, t, money }: { data: Overview; t: T; money: (c: number) => string }) {
+	if (!data.receivables && !data.payables && !data.pendingPaidOuts) return null;
 	return (
 		<div className="grid gap-4 sm:grid-cols-2">
+			{!!data.pendingPaidOuts && (
+				<Card className="border-amber-400 sm:col-span-2">
+					<CardHeader className="flex flex-row items-center justify-between">
+						<div>
+							<CardTitle>{t("pendingPaidOuts", { count: data.pendingPaidOuts })}</CardTitle>
+							<CardDescription>{t("pendingPaidOutsHint")}</CardDescription>
+						</div>
+						<Button asChild size="sm"><Link href="/admin/expenses">{t("review")}</Link></Button>
+					</CardHeader>
+				</Card>
+			)}
 			{data.receivables && (
 				<Card>
 					<CardHeader>
@@ -196,7 +207,17 @@ function MoneyOwed({ data, t }: { data: Overview; t: T }) {
 						<CardTitle>{t("payables")}</CardTitle>
 						<CardDescription>{t("payablesHint")}</CardDescription>
 					</CardHeader>
-					<CardContent><Badge variant="outline">{t("comingPhase3")}</Badge></CardContent>
+					<CardContent className="flex items-end justify-between gap-2">
+						<div>
+							<div className="text-2xl font-semibold tabular-nums">{money(data.payables.totalOwed)}</div>
+							{data.payables.overdueCount > 0 ? (
+								<div className="text-sm text-red-600">{t("overdue", { count: data.payables.overdueCount, amount: money(data.payables.overdueAmount) })}</div>
+							) : (
+								<div className="text-sm text-muted-foreground">{t("nothingOverdue")}</div>
+							)}
+						</div>
+						<Button asChild size="sm" variant="outline"><Link href="/admin/purchases">{t("view")}</Link></Button>
+					</CardContent>
 				</Card>
 			)}
 		</div>
@@ -216,9 +237,10 @@ function Expenses({ data, t, money }: { data: Overview; t: T; money: (c: number)
 					<TableBody>
 						{data.expenses.map((e) => (
 							<TableRow key={e.id}>
-								<TableCell className="whitespace-nowrap text-sm text-muted-foreground">{new Date(e.date).toLocaleDateString()}</TableCell>
+								<TableCell className="whitespace-nowrap text-sm text-muted-foreground">{e.date}</TableCell>
+								<TableCell className="font-medium">{e.locationName}</TableCell>
 								<TableCell>{e.description ?? "—"}</TableCell>
-								<TableCell className="hidden capitalize sm:table-cell">{e.category ?? ""}</TableCell>
+								<TableCell className="hidden capitalize sm:table-cell">{e.category}</TableCell>
 								<TableCell className="text-right tabular-nums">{money(e.amount)}</TableCell>
 							</TableRow>
 						))}

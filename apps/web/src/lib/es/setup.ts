@@ -58,6 +58,24 @@ export async function ensureLocationSetup(businessUid: string): Promise<void> {
 		assigned++;
 	}
 	if (assigned > 0) console.log(`[setup] ${assigned} earlier sales assigned to ${shop.name}`);
+
+	// Expenses recorded in the cash book before per-shop expenses existed
+	// belonged to the one shop: copy each once into the expenses ledger.
+	const { listTransactions } = await import("./transactions");
+	const { createExpense, listExpenses, EXPENSE_CATEGORIES } = await import("./expenses");
+	const moved = new Set((await listExpenses(businessUid)).map((e) => e.legacy_transaction_id).filter((x) => x !== null));
+	let copied = 0;
+	for (const t of await listTransactions(businessUid)) {
+		if (t.type !== "expense" || t.status === "cancelled" || moved.has(t.id)) continue;
+		const cat = (EXPENSE_CATEGORIES as readonly string[]).includes(t.category ?? "") ? (t.category as (typeof EXPENSE_CATEGORIES)[number]) : "other";
+		await createExpense(
+			businessUid,
+			{ location_id: shop.id, category: cat, amount: t.amount, description: t.description ?? undefined, date: t.created_at.toISOString().slice(0, 10), legacy_transaction_id: t.id },
+			t.created_at,
+		);
+		copied++;
+	}
+	if (copied > 0) console.log(`[setup] ${copied} cash-book expenses moved to ${shop.name}`);
 }
 
 /**

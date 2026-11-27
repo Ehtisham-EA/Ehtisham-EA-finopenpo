@@ -7,7 +7,10 @@ import { Combobox } from "@finopenpos/ui/components/combobox";
 import { Input } from "@finopenpos/ui/components/input";
 import { Skeleton } from "@finopenpos/ui/components/skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@finopenpos/ui/components/dialog";
+import { Label } from "@finopenpos/ui/components/label";
 import {
+	BanknoteArrowDownIcon,
 	Loader2Icon,
 	MinusIcon,
 	PlusIcon,
@@ -77,6 +80,16 @@ export default function POSPage() {
 	const [paymentMethodId, setPaymentMethodId] = useState<number | null>(null);
 	const [tendered, setTendered] = useState("");
 	const [receipt, setReceipt] = useState<ReceiptData | null>(null);
+	const [paidOut, setPaidOut] = useState<{ amount: string; reason: string } | null>(null);
+	const submitPaidOut = useMutation(
+		trpc.expenses.submitPaidOut.mutationOptions({
+			onSuccess: () => {
+				setPaidOut(null);
+				toast.success(t("paidOutSent"));
+			},
+			onError: (err) => toast.error(err.message),
+		}),
+	);
 	const searchRef = useRef<HTMLInputElement>(null);
 
 	const stockHere = (p: Product) =>
@@ -227,6 +240,10 @@ export default function POSPage() {
 			<Card>
 				<CardHeader className="space-y-3">
 					<div className="flex flex-wrap items-center gap-2">
+						<Button type="button" variant="outline" size="sm" className="order-last ml-auto" disabled={locationId === null}
+							onClick={() => setPaidOut({ amount: "", reason: "" })}>
+							<BanknoteArrowDownIcon className="mr-2 h-4 w-4" /> {t("paidOut")}
+						</Button>
 						<StoreIcon className="h-4 w-4 text-muted-foreground" />
 						{fixedLocation !== null || activeLocations.length <= 1 ? (
 							<span className="font-medium">{location?.name ?? t("noLocation")}</span>
@@ -388,6 +405,35 @@ export default function POSPage() {
 					</div>
 				</CardContent>
 			</Card>
+			<Dialog open={paidOut !== null} onOpenChange={(o) => !o && setPaidOut(null)}>
+				<DialogContent>
+					<DialogHeader>
+						<DialogTitle>{t("paidOut")}</DialogTitle>
+						<DialogDescription>{t("paidOutHint")}</DialogDescription>
+					</DialogHeader>
+					{paidOut && (
+						<div className="grid gap-3">
+							<div className="grid gap-1">
+								<Label htmlFor="po-amount">{t("paidOutAmount")}</Label>
+								<Input id="po-amount" inputMode="decimal" autoFocus value={paidOut.amount} onChange={(e) => setPaidOut({ ...paidOut, amount: e.target.value })} />
+							</div>
+							<div className="grid gap-1">
+								<Label htmlFor="po-reason">{t("paidOutReason")}</Label>
+								<Input id="po-reason" placeholder={t("paidOutReasonHint")} value={paidOut.reason} onChange={(e) => setPaidOut({ ...paidOut, reason: e.target.value })} />
+							</div>
+						</div>
+					)}
+					<DialogFooter>
+						<Button variant="outline" onClick={() => setPaidOut(null)}>{tc("cancel")}</Button>
+						<Button
+							disabled={!paidOut || !paidOut.reason.trim() || !(parseMoney(paidOut.amount) > 0) || submitPaidOut.isPending || locationId === null}
+							onClick={() => paidOut && locationId !== null && submitPaidOut.mutate({ location_id: locationId, amount: parseMoney(paidOut.amount), description: paidOut.reason.trim() })}
+						>
+							{t("paidOutSubmit")}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
 		</div>
 	);
 }

@@ -20,6 +20,8 @@ export interface ExpenseCreatedData {
 	 */
 	status?: "approved" | "pending";
 	submitted_by?: string;
+	/** Cash-book transaction this was moved from (one-time migration). */
+	legacy_transaction_id?: number;
 }
 
 export interface ExpenseDecidedData {
@@ -41,6 +43,7 @@ export interface Expense {
 	recurring: boolean;
 	status: "approved" | "pending" | "rejected";
 	submitted_by: string | null;
+	legacy_transaction_id: number | null;
 	created_at: Date;
 }
 
@@ -57,6 +60,7 @@ export function expenseReducer(state: Expense | undefined, e: StoredEvent<Expens
 			recurring: d.recurring ?? false,
 			status: d.status ?? "approved",
 			submitted_by: d.submitted_by ?? null,
+			legacy_transaction_id: d.legacy_transaction_id ?? null,
 			created_at: e.occurredAt,
 		};
 	}
@@ -79,13 +83,14 @@ export async function listExpenses(
 	return list.sort((a, b) => b.created_at.getTime() - a.created_at.getTime());
 }
 
-export async function createExpense(uid: string, data: ExpenseCreatedData): Promise<Expense> {
+export async function createExpense(uid: string, data: ExpenseCreatedData, occurredAt?: Date): Promise<Expense> {
 	const id = await eventStore.nextStreamId(STREAM.expense);
 	const [stored] = await eventStore.append<ExpenseEvent>({
 		streamType: STREAM.expense,
 		streamId: id,
 		expectedVersion: 0,
 		userUid: uid,
+		occurredAt,
 		events: [{ type: "ExpenseCreated", data }],
 	});
 	return expenseReducer(undefined, stored as StoredEvent<ExpenseEvent>)!;
