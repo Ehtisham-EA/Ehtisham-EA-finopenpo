@@ -45,6 +45,8 @@ const messages: Messages = {
     dashboard: "Painel",
     cashier: "Caixa",
     products: "Produtos",
+    purchases: "Compras",
+    expenses: "Despesas",
     customers: "Clientes",
     orders: "Pedidos",
     paymentMethods: "Formas de Pagamento",

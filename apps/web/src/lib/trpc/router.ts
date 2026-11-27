@@ -4,6 +4,9 @@ import { router } from "./init";
 import { customersRouter } from "./routers/customers";
 import { locationsRouter } from "./routers/locations";
 import { overviewRouter } from "./routers/overview";
+import { expensesRouter } from "./routers/expenses";
+import { purchasesRouter } from "./routers/purchases";
+import { suppliersRouter } from "./routers/suppliers";
 import { staffRouter } from "./routers/staff";
 import { stockRouter } from "./routers/stock";
 import { dashboardRouter } from "./routers/dashboard";
@@ -21,6 +24,9 @@ export const appRouter = router({
 	dashboard: dashboardRouter,
 	locations: locationsRouter,
 	overview: overviewRouter,
+	suppliers: suppliersRouter,
+	purchases: purchasesRouter,
+	expenses: expensesRouter,
 	stock: stockRouter,
 	staff: staffRouter,
 	// Routers contribuídos pelos addons instalados (fiscal, ...)

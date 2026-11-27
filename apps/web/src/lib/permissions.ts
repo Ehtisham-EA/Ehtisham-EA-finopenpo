@@ -66,3 +66,16 @@ export function inScope(access: Pick<Access, "locationIds">, locationId: number 
 	if (access.locationIds === null) return true;
 	return locationId !== null && locationId !== undefined && access.locationIds.includes(locationId);
 }
+
+/** Operating-expense categories for per-shop expenses (client-safe constant). */
+export const EXPENSE_CATEGORIES = [
+	"rent",
+	"payroll",
+	"utilities",
+	"supplies",
+	"transport",
+	"maintenance",
+	"marketing",
+	"other",
+] as const;
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];

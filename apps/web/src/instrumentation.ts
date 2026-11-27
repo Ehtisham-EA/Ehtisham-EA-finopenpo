@@ -27,6 +27,11 @@ export async function register() {
 			await ensureLocationSetup(businessUid);
 			const { ensureDemoTeam } = await import("@/lib/es/setup");
 			await ensureDemoTeam(businessUid);
+
+			// Creates this month's instance of each recurring expense (rent, payroll, ...).
+			const { materialiseRecurringExpenses } = await import("@/lib/es/expenses");
+			const created = await materialiseRecurringExpenses(businessUid);
+			if (created > 0) console.log(`[setup] ${created} recurring expense(s) created for this month`);
 		}
 
 		// Seeds dos addons (dados de referência, ex.: municípios IBGE)

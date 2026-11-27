@@ -96,7 +96,7 @@ describe("finance", () => {
 		const fin = as("finance", null);
 		const o = await fin.overview.get({ days: 30 });
 		expect(o.profitAndLoss).not.toBeNull();
-		expect(o.payables).toEqual({ available: false });
+		expect(o.payables).toEqual({ available: true, totalOwed: 0, overdueCount: 0, overdueAmount: 0 });
 		expect(o.stock).toBeNull();
 		await expect(fin.stock.adjust({ locationId: wh, items: [{ productId, countedQty: 0 }] })).rejects.toThrow();
 	});

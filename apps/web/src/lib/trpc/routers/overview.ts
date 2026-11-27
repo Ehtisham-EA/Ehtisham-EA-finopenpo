@@ -1,9 +1,11 @@
 import { z } from "zod/v4";
 import {
+	listExpenses,
 	listLocations,
+	listPayables,
 	listStockMovements,
-	listTransactions,
 	orderMap,
+	payableStatus,
 	productMap,
 } from "@/lib/es";
 import { accessOf, protectedProcedure, router, scopeOf } from "../init";
@@ -38,13 +40,12 @@ const overviewSchema = z.object({
 			grossProfit: money,
 			expenses: money,
 			netProfit: money,
-			/** Expenses not yet split per shop (until the expenses module exists). */
-			expensesAreBusinessWide: z.boolean(),
 		})
 		.nullable(),
 	expenses: z
-		.array(z.object({ id: z.number(), date: z.date(), description: z.string().nullable(), category: z.string().nullable(), amount: money }))
+		.array(z.object({ id: z.number(), date: z.string(), description: z.string().nullable(), category: z.string(), amount: money, locationName: z.string() }))
 		.nullable(),
+	pendingPaidOuts: z.number().nullable(),
 	stock: z
 		.object({
 			perLocation: z.array(z.object({ locationId: z.number(), name: z.string(), kind: z.enum(["shop", "warehouse"]), units: z.number(), valueAtCost: money, lowStockItems: z.number() })),
@@ -54,7 +55,14 @@ const overviewSchema = z.object({
 		.nullable(),
 	/** Present (as "not built yet") when the caller has these modules. */
 	receivables: z.object({ available: z.boolean() }).nullable(),
-	payables: z.object({ available: z.boolean() }).nullable(),
+	payables: z
+		.object({
+			available: z.boolean(),
+			totalOwed: money,
+			overdueCount: z.number(),
+			overdueAmount: money,
+		})
+		.nullable(),
 });
 
 export const overviewRouter = router({
@@ -118,19 +126,23 @@ export const overviewRouter = router({
 				}
 			}
 
-			// ── Expenses + P&L (expenses are business-wide until the expenses module) ──
+			// ── Per-shop expenses + P&L ──
 			let expenses: z.infer<typeof overviewSchema>["expenses"] = null;
 			let profitAndLoss: z.infer<typeof overviewSchema>["profitAndLoss"] = null;
+			let pendingPaidOuts: number | null = null;
 			if (has("financials")) {
-				const tx = (await listTransactions(uid)).filter((t) => t.type === "expense" && t.status !== "cancelled" && t.created_at >= since);
-				// A location-scoped finance view cannot attribute business-wide costs to its shops.
-				const expensesTotal = scope ? 0 : tx.reduce((s, t) => s + t.amount, 0);
-				expenses = scope
-					? []
-					: tx
-							.sort((a, b) => b.created_at.getTime() - a.created_at.getTime())
-							.slice(0, 20)
-							.map((t) => ({ id: t.id, date: t.created_at, description: t.description, category: t.category, amount: t.amount }));
+				const names = new Map(allLocations.map((l) => [l.id, l.name]));
+				const approved = await listExpenses(uid, {
+					locationIds: scope ? [...scope] : undefined,
+					status: "approved",
+					since,
+				});
+				const expensesTotal = approved.reduce((s, e) => s + e.amount, 0);
+				expenses = approved
+					.slice(0, 20)
+					.map((e) => ({ id: e.id, date: e.date, description: e.description, category: e.category, amount: e.amount, locationName: names.get(e.location_id) ?? "—" }));
+				const pending = await listExpenses(uid, { locationIds: scope ? [...scope] : undefined, status: "pending" });
+				pendingPaidOuts = pending.length;
 				const base = pnlBase ?? { revenue: 0, cogs: 0 };
 				profitAndLoss = {
 					revenue: base.revenue,
@@ -138,7 +150,6 @@ export const overviewRouter = router({
 					grossProfit: base.revenue - base.cogs,
 					expenses: expensesTotal,
 					netProfit: base.revenue - base.cogs - expensesTotal,
-					expensesAreBusinessWide: true,
 				};
 			}
 
@@ -182,10 +193,23 @@ export const overviewRouter = router({
 				locations: locations.map((l) => ({ id: l.id, name: l.name, kind: l.kind })),
 				sales,
 				profitAndLoss,
-				expenses,
 				stock,
+				expenses,
+				pendingPaidOuts,
 				receivables: has("receivables") ? { available: false } : null,
-				payables: has("payables") ? { available: false } : null,
+				payables: has("payables")
+					? await (async () => {
+							const owed = await listPayables(uid);
+							const scoped = scope ? owed.filter((p) => scope.has(p.location_id)) : owed;
+							const overdue = scoped.filter((p) => payableStatus(p) === "overdue");
+							return {
+								available: true,
+								totalOwed: scoped.reduce((s, p) => s + (p.total - p.amount_paid), 0),
+								overdueCount: overdue.length,
+								overdueAmount: overdue.reduce((s, p) => s + (p.total - p.amount_paid), 0),
+							};
+						})()
+					: null,
 			};
 		}),
 });
