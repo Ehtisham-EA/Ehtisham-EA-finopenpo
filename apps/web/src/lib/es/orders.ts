@@ -2,6 +2,7 @@ import type { DomainEvent, StoredEvent } from "@finopenpos/event-sourcing";
 import { foldStream, foldStreams } from "@finopenpos/event-sourcing";
 import { customerMap } from "./customers";
 import { productMap } from "./products";
+import { recordStockMovement } from "./stock";
 import { eventStore, STREAM } from "./store";
 import { recordTransaction } from "./transactions";
 
@@ -17,6 +18,15 @@ export interface OrderPlacedData {
 	total_amount: number;
 	status: string;
 	items: OrderItemData[];
+	/** Shop or warehouse the sale was made at (stock is deducted there). */
+	location_id?: number;
+	/** "retail" (POS) or "wholesale". */
+	channel?: "retail" | "wholesale";
+	payment_method_id?: number;
+	/** Cash handed over, in cents (for change on the receipt). */
+	amount_tendered?: number;
+	cashier_id?: string;
+	cashier_name?: string;
 }
 
 export interface OrderUpdatedData {
@@ -38,6 +48,11 @@ export interface Order {
 	user_uid: string;
 	created_at: Date;
 	items: OrderItemData[];
+	location_id: number | null;
+	channel: "retail" | "wholesale";
+	payment_method_id: number | null;
+	amount_tendered: number | null;
+	cashier_name: string | null;
 }
 
 export function orderReducer(
@@ -55,6 +70,11 @@ export function orderReducer(
 				user_uid: event.userUid,
 				created_at: event.occurredAt,
 				items: d.items,
+				location_id: d.location_id ?? null,
+				channel: d.channel ?? "retail",
+				payment_method_id: d.payment_method_id ?? null,
+				amount_tendered: d.amount_tendered ?? null,
+				cashier_name: d.cashier_name ?? null,
 			};
 		}
 		case "OrderUpdated": {
@@ -158,10 +178,15 @@ export async function loadOrder(
 
 // ── Comandos ────────────────────────────────────────────────────────────────
 export interface PlaceOrderInput {
-	customerId: number;
+	/** null = walk-in customer. */
+	customerId: number | null;
 	paymentMethodId: number;
 	products: OrderItemData[];
 	total: number;
+	/** Location to sell from; stock is deducted there. */
+	locationId?: number;
+	amountTendered?: number;
+	cashier?: { id: string; name: string };
 }
 
 /**
@@ -190,10 +215,28 @@ export async function placeOrder(
 						quantity: p.quantity,
 						price: p.price,
 					})),
+					channel: "retail",
+					payment_method_id: input.paymentMethodId,
+					...(input.locationId !== undefined ? { location_id: input.locationId } : {}),
+					...(input.amountTendered !== undefined ? { amount_tendered: input.amountTendered } : {}),
+					...(input.cashier ? { cashier_id: input.cashier.id, cashier_name: input.cashier.name } : {}),
 				},
 			},
 		],
 	});
+
+	if (input.locationId !== undefined) {
+		await recordStockMovement(userUid, {
+			reason: "sale",
+			lines: input.products.map((p) => ({
+				product_id: p.product_id,
+				location_id: input.locationId as number,
+				qty: -p.quantity,
+			})),
+			ref: { type: "order", id },
+			actor_id: input.cashier?.id,
+		});
+	}
 
 	await recordTransaction(userUid, {
 		order_id: id,

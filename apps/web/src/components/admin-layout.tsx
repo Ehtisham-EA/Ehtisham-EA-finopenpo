@@ -18,6 +18,8 @@ import {
 import {
 	CreditCardIcon,
 	DollarSignIcon,
+	MapPinIcon,
+	UserCogIcon,
 	LayoutDashboardIcon,
 	MenuIcon,
 	Package2Icon,
@@ -35,38 +37,55 @@ import { useState } from "react";
 import { logout } from "@/app/login/actions";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { installedAddonUIs } from "@/lib/addons/installed-ui";
+import { useTRPC } from "@/lib/trpc/client";
+import { useQuery } from "@tanstack/react-query";
+
+type Role = "owner" | "manager" | "staff";
 
 interface NavItem {
 	href: string;
 	/** Chave no namespace "nav" (mensagens do host + addons mescladas). */
 	labelKey: string;
 	icon: React.ComponentType<{ className?: string }>;
+	/** Roles that see this item; omitted = owner and manager. */
+	roles?: Role[];
 }
 
 const coreNavItems: NavItem[] = [
+	{ href: "/admin/pos", labelKey: "pos", icon: ShoppingCartIcon, roles: ["owner", "manager", "staff"] },
 	{ href: "/admin", labelKey: "dashboard", icon: LayoutDashboardIcon },
-	{ href: "/admin/cashier", labelKey: "cashier", icon: DollarSignIcon },
-	{ href: "/admin/products", labelKey: "products", icon: PackageIcon },
-	{ href: "/admin/customers", labelKey: "customers", icon: UsersIcon },
+	{ href: "/admin/products", labelKey: "products", icon: PackageIcon, roles: ["owner", "manager", "staff"] },
 	{ href: "/admin/orders", labelKey: "orders", icon: ShoppingBagIcon },
+	{ href: "/admin/customers", labelKey: "customers", icon: UsersIcon },
+	{ href: "/admin/cashier", labelKey: "cashier", icon: DollarSignIcon },
+	{ href: "/admin/locations", labelKey: "locations", icon: MapPinIcon },
+	{ href: "/admin/staff", labelKey: "staff", icon: UserCogIcon, roles: ["owner"] },
 	{
 		href: "/admin/payment-methods",
 		labelKey: "paymentMethods",
 		icon: CreditCardIcon,
 	},
-	{ href: "/admin/pos", labelKey: "pos", icon: ShoppingCartIcon },
 ];
 
+// Brazilian fiscal (NF-e/NFC-e) pages only when NEXT_PUBLIC_ENABLE_FISCAL=1.
+const fiscalEnabled = process.env.NEXT_PUBLIC_ENABLE_FISCAL === "1";
+
 // Itens contribuídos pelos addons instalados (contribution point de nav)
-const navItems: NavItem[] = [
+const allNavItems: NavItem[] = [
 	...coreNavItems,
-	...installedAddonUIs.flatMap((ui) => ui.nav ?? []),
+	...(fiscalEnabled ? installedAddonUIs.flatMap((ui) => ui.nav ?? []) : []),
 ];
 
 export function AdminLayout({ children }: { children: React.ReactNode }) {
 	const pathname = usePathname();
 	const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 	const t = useTranslations("nav");
+	const trpc = useTRPC();
+	const { data: me } = useQuery(trpc.staff.me.queryOptions());
+	const role: Role = me?.role ?? "staff";
+	const navItems = allNavItems.filter((item) =>
+		(item.roles ?? ["owner", "manager"]).includes(role),
+	);
 
 	const pageNames: Record<string, string> = Object.fromEntries(
 		navItems.map((item) => [item.href, t(item.labelKey)]),

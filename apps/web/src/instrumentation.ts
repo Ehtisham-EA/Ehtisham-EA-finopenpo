@@ -19,6 +19,14 @@ export async function register() {
 		const { seed } = await import("@/lib/db/seed");
 		await seed();
 
+		// Locations + per-location stock ledger (idempotent one-time setup)
+		const { getBusinessUid } = await import("@/lib/business");
+		const businessUid = await getBusinessUid();
+		if (businessUid) {
+			const { ensureLocationSetup } = await import("@/lib/es/setup");
+			await ensureLocationSetup(businessUid);
+		}
+
 		// Seeds dos addons (dados de referência, ex.: municípios IBGE)
 		await seedInstalledAddons();
 	}

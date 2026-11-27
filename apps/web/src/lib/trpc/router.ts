@@ -2,6 +2,9 @@ import type { inferRouterInputs, inferRouterOutputs } from "@trpc/server";
 import { addonRouters } from "@/lib/addons/installed";
 import { router } from "./init";
 import { customersRouter } from "./routers/customers";
+import { locationsRouter } from "./routers/locations";
+import { staffRouter } from "./routers/staff";
+import { stockRouter } from "./routers/stock";
 import { dashboardRouter } from "./routers/dashboard";
 import { ordersRouter } from "./routers/orders";
 import { paymentMethodsRouter } from "./routers/payment-methods";
@@ -15,6 +18,9 @@ export const appRouter = router({
 	transactions: transactionsRouter,
 	paymentMethods: paymentMethodsRouter,
 	dashboard: dashboardRouter,
+	locations: locationsRouter,
+	stock: stockRouter,
+	staff: staffRouter,
 	// Routers contribuídos pelos addons instalados (fiscal, ...)
 	...addonRouters,
 });

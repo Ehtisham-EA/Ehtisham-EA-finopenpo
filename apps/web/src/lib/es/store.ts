@@ -28,6 +28,8 @@ export const STREAM = {
 	order: "order",
 	transaction: "transaction",
 	paymentMethod: "payment_method",
+	location: "location",
+	stock: "stock",
 } as const;
 
 export type StreamType = (typeof STREAM)[keyof typeof STREAM];

@@ -149,6 +149,10 @@ export async function seed() {
 							price,
 							in_stock: faker.number.int({ min: 0, max: 200 }),
 							category,
+							// demo EAN-13-style barcode and cost/wholesale prices
+							barcode: `200${String(id).padStart(9, "0")}${id % 10}`,
+							cost_price: Math.round(price * 0.6),
+							wholesale_price: Math.round(price * 0.8),
 						},
 					},
 				],

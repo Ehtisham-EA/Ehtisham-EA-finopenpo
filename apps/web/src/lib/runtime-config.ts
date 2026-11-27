@@ -13,7 +13,7 @@ export async function applyComputeRuntimeConfig(): Promise<boolean> {
 		process.env.DATABASE_URL ??= db.url;
 		process.env.BETTER_AUTH_SECRET ??= input.authSecret.expose();
 		process.env.BETTER_AUTH_URL ??= String(input.authUrl);
-		process.env.NODE_ENV ??= "production";
+		(process.env as Record<string, string | undefined>).NODE_ENV ??= "production";
 		console.log("[runtime-config] using Prisma Compute database and auth settings");
 		return true;
 	} catch (err) {

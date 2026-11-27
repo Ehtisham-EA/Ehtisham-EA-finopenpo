@@ -8,8 +8,18 @@ function resolveLocale(locale?: string) {
   return locale ?? "en";
 }
 
-function resolveCurrency(locale: string) {
-  return localeCurrencyMap[locale] ?? "USD";
+/** Business currency (ISO 4217); set NEXT_PUBLIC_CURRENCY at build time to change it. */
+export const CURRENCY = process.env.NEXT_PUBLIC_CURRENCY || "EUR";
+
+function resolveCurrency(_locale: string) {
+  return CURRENCY || localeCurrencyMap[_locale] || "EUR";
+}
+
+/** Parse a typed money amount ("12,50", "12.5", "€12") into cents; NaN if invalid. */
+export function parseMoney(text: string): number {
+  const cleaned = text.replace(/[^0-9.,-]/g, "").replace(",", ".");
+  if (cleaned === "" || cleaned === "." || cleaned === "-") return Number.NaN;
+  return Math.round(Number.parseFloat(cleaned) * 100);
 }
 
 export function formatDate(date: Date | string, locale?: string) {

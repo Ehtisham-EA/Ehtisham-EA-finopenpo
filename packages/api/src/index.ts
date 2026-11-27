@@ -8,8 +8,16 @@ export interface BaseUser {
   email: string;
 }
 
+/** The person actually signed in (ctx.user is the business they act for). */
+export interface Actor extends BaseUser {
+  role: "owner" | "manager" | "staff";
+  locationId: number | null;
+}
+
 export interface TRPCContext {
+  /** The business: id is the business uid all data is stored under. */
   user: BaseUser | null;
+  actor?: Actor | null;
 }
 
 const t = initTRPC.context<TRPCContext>().meta<OpenApiMeta>().create({

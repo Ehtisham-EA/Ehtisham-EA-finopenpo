@@ -17,6 +17,11 @@ const orderWithCustomerSchema = z.object({
 	user_uid: z.string(),
 	created_at: z.date().nullable(),
 	customer: z.object({ name: z.string() }).nullable(),
+	location_id: z.number().nullable(),
+	channel: z.enum(["retail", "wholesale"]),
+	payment_method_id: z.number().nullable(),
+	amount_tendered: z.number().nullable(),
+	cashier_name: z.string().nullable(),
 });
 
 const orderDetailSchema = z.object({
@@ -27,6 +32,11 @@ const orderDetailSchema = z.object({
 	user_uid: z.string(),
 	created_at: z.date().nullable(),
 	customer: z.object({ name: z.string() }).nullable(),
+	location_id: z.number().nullable(),
+	channel: z.enum(["retail", "wholesale"]),
+	payment_method_id: z.number().nullable(),
+	amount_tendered: z.number().nullable(),
+	cashier_name: z.string().nullable(),
 	orderItems: z.array(
 		z.object({
 			id: z.number(),
@@ -82,8 +92,12 @@ export const ordersRouter = router({
 		})
 		.input(
 			z.object({
-				customerId: z.number(),
+				/** null or omitted = walk-in customer. */
+				customerId: z.number().nullable().optional(),
 				paymentMethodId: z.number(),
+				/** Location to sell from (defaults to the cashier's home location). */
+				locationId: z.number().optional(),
+				amountTendered: z.number().int().min(0).optional(),
 				products: z.array(
 					z.object({
 						id: z.number(),
@@ -91,20 +105,30 @@ export const ordersRouter = router({
 						price: z.number().int(),
 					}),
 				),
-				total: z.number().int(),
+				total: z.number().int().optional(),
 			}),
 		)
 		.output(orderWithCustomerSchema)
 		.mutation(async ({ ctx, input }) => {
+			const locationId = input.locationId ?? ctx.actor?.locationId ?? undefined;
+			const products = input.products.map((p) => ({
+				product_id: p.id,
+				quantity: p.quantity,
+				price: p.price,
+			}));
+			// The total is always the sum of the lines, never trusted from the client.
+			const total = products.reduce((sum, p) => sum + p.price * p.quantity, 0);
+			if (input.amountTendered !== undefined && input.amountTendered < total) {
+				throw new TRPCError({ code: "BAD_REQUEST", message: "Cash given is less than the total." });
+			}
 			return placeOrder(ctx.user.id, {
-				customerId: input.customerId,
+				customerId: input.customerId ?? null,
 				paymentMethodId: input.paymentMethodId,
-				products: input.products.map((p) => ({
-					product_id: p.id,
-					quantity: p.quantity,
-					price: p.price,
-				})),
-				total: input.total,
+				products,
+				total,
+				locationId,
+				amountTendered: input.amountTendered,
+				cashier: ctx.actor ? { id: ctx.actor.id, name: ctx.actor.name } : undefined,
 			});
 		}),
 

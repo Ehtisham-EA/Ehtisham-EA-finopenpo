@@ -3,10 +3,12 @@ import { z } from "zod/v4";
 import {
 	createProduct,
 	deleteProduct,
+	findProductByBarcode,
+	listLocations,
 	listProducts,
 	updateProduct,
 } from "@/lib/es";
-import { protectedProcedure, router } from "../init";
+import { managerProcedure, protectedProcedure, router } from "../init";
 
 const productSchema = z.object({
 	id: z.number(),
@@ -14,6 +16,13 @@ const productSchema = z.object({
 	description: z.string().nullable(),
 	price: z.number(),
 	in_stock: z.number(),
+	stock_by_location: z.record(z.string(), z.number()),
+	barcode: z.string().nullable(),
+	sku: z.string().nullable(),
+	brand: z.string().nullable(),
+	cost_price: z.number().nullable(),
+	wholesale_price: z.number().nullable(),
+	reorder_level: z.number().nullable(),
 	category: z.string().nullable(),
 	user_uid: z.string(),
 	ncm: z.string().nullable(),
@@ -56,6 +65,14 @@ export const productsRouter = router({
 				description: z.string().optional(),
 				price: z.number().int(),
 				in_stock: z.number().int().min(0),
+				/** Where the opening stock is; defaults to the first shop. */
+				locationId: z.number().optional(),
+				barcode: z.string().trim().max(64).optional(),
+				sku: z.string().trim().max(64).optional(),
+				brand: z.string().max(120).optional(),
+				cost_price: z.number().int().min(0).optional(),
+				wholesale_price: z.number().int().min(0).optional(),
+				reorder_level: z.number().int().min(0).optional(),
 				category: z.string().optional(),
 				ncm: z.string().max(8).optional(),
 				cfop: z.string().max(4).optional(),
@@ -67,7 +84,37 @@ export const productsRouter = router({
 		)
 		.output(productSchema)
 		.mutation(async ({ ctx, input }) => {
-			return createProduct(ctx.user.id, input);
+			const { locationId, ...data } = input;
+			const locations = await listLocations(ctx.user.id);
+			const target =
+				locations.find((l) => l.id === locationId) ??
+				locations.find((l) => l.id === ctx.actor?.locationId) ??
+				locations.find((l) => l.kind === "shop") ??
+				locations[0];
+			try {
+				return await createProduct(
+					ctx.user.id,
+					data,
+					target ? { locationId: target.id, actorId: ctx.actor?.id } : undefined,
+				);
+			} catch (err) {
+				throw new TRPCError({ code: "CONFLICT", message: (err as Error).message });
+			}
+		}),
+
+	byBarcode: protectedProcedure
+		.meta({
+			openapi: {
+				method: "GET",
+				path: "/products/by-barcode/{code}",
+				tags: ["Products"],
+				summary: "Find a product by barcode or SKU",
+			},
+		})
+		.input(z.object({ code: z.string().min(1) }))
+		.output(productSchema.nullable())
+		.query(async ({ ctx, input }) => {
+			return (await findProductByBarcode(ctx.user.id, input.code)) ?? null;
 		}),
 
 	update: protectedProcedure
@@ -85,7 +132,12 @@ export const productsRouter = router({
 				name: z.string().min(1).optional(),
 				description: z.string().optional(),
 				price: z.number().int().optional(),
-				in_stock: z.number().int().min(0).optional(),
+				barcode: z.string().trim().max(64).optional(),
+				sku: z.string().trim().max(64).optional(),
+				brand: z.string().max(120).optional(),
+				cost_price: z.number().int().min(0).optional(),
+				wholesale_price: z.number().int().min(0).optional(),
+				reorder_level: z.number().int().min(0).optional(),
 				category: z.string().optional(),
 				ncm: z.string().max(8).optional(),
 				cfop: z.string().max(4).optional(),
@@ -98,12 +150,17 @@ export const productsRouter = router({
 		.output(productSchema)
 		.mutation(async ({ ctx, input }) => {
 			const { id, ...data } = input;
-			const updated = await updateProduct(ctx.user.id, id, data);
+			let updated;
+			try {
+				updated = await updateProduct(ctx.user.id, id, data);
+			} catch (err) {
+				throw new TRPCError({ code: "CONFLICT", message: (err as Error).message });
+			}
 			if (!updated) throw new TRPCError({ code: "NOT_FOUND" });
 			return updated;
 		}),
 
-	delete: protectedProcedure
+	delete: managerProcedure
 		.meta({
 			openapi: {
 				method: "DELETE",

@@ -9,9 +9,11 @@ import { Button } from "@finopenpos/ui/components/button";
 import { MountainIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { LocaleSwitcher } from "@/components/locale-switcher";
+import { useSearchParams } from "next/navigation";
 
 export default function SignupPage() {
   const t = useTranslations("signup");
+  const failed = useSearchParams().get("error") === "signup-failed";
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-background">
@@ -25,6 +27,9 @@ export default function SignupPage() {
           <p className="text-sm text-muted-foreground">
             {t("subtitle")}
           </p>
+          {failed && (
+            <p className="text-sm text-destructive text-center">{t("closed")}</p>
+          )}
         </div>
         <Card>
           <form>
