@@ -8,7 +8,8 @@ import {
 	listProducts,
 	updateProduct,
 } from "@/lib/es";
-import { managerProcedure, protectedProcedure, router } from "../init";
+import { accessOf, assertLocation, moduleProcedure, protectedProcedure, router, scopeOf, type TRPCContext } from "../init";
+import type { Product } from "@/lib/es";
 
 const productSchema = z.object({
 	id: z.number(),
@@ -34,6 +35,29 @@ const productSchema = z.object({
 	created_at: z.date().nullable(),
 });
 
+/**
+ * What a caller may see of a product: stock only for their locations (and
+ * the total over those), cost price only with inventory or financial access.
+ */
+function forCaller(ctx: TRPCContext, p: Product): Product {
+	const scope = scopeOf(ctx);
+	const { modules } = accessOf(ctx);
+	const seesCost = modules.includes("inventory") || modules.includes("financials");
+	let out = p;
+	if (scope) {
+		const stock_by_location: Record<number, number> = {};
+		let total = 0;
+		for (const [loc, qty] of Object.entries(p.stock_by_location)) {
+			if (scope.has(Number(loc))) {
+				stock_by_location[Number(loc)] = qty;
+				total += qty;
+			}
+		}
+		out = { ...out, stock_by_location, in_stock: total };
+	}
+	return seesCost ? out : { ...out, cost_price: null };
+}
+
 export const productsRouter = router({
 	list: protectedProcedure
 		.meta({
@@ -47,10 +71,10 @@ export const productsRouter = router({
 		.input(z.void())
 		.output(z.array(productSchema))
 		.query(async ({ ctx }) => {
-			return listProducts(ctx.user.id);
+			return (await listProducts(ctx.user.id)).map((p) => forCaller(ctx, p));
 		}),
 
-	create: protectedProcedure
+	create: moduleProcedure("inventory")
 		.meta({
 			openapi: {
 				method: "POST",
@@ -85,18 +109,19 @@ export const productsRouter = router({
 		.output(productSchema)
 		.mutation(async ({ ctx, input }) => {
 			const { locationId, ...data } = input;
-			const locations = await listLocations(ctx.user.id);
+			if (locationId !== undefined) assertLocation(ctx, locationId);
+			const scope = scopeOf(ctx);
+			const locations = (await listLocations(ctx.user.id)).filter((l) => !scope || scope.has(l.id));
 			const target =
 				locations.find((l) => l.id === locationId) ??
-				locations.find((l) => l.id === ctx.actor?.locationId) ??
-				locations.find((l) => l.kind === "shop") ??
+				locations.find((l) => l.kind === "warehouse") ??
 				locations[0];
 			try {
-				return await createProduct(
+				return forCaller(ctx, await createProduct(
 					ctx.user.id,
 					data,
 					target ? { locationId: target.id, actorId: ctx.actor?.id } : undefined,
-				);
+				));
 			} catch (err) {
 				throw new TRPCError({ code: "CONFLICT", message: (err as Error).message });
 			}
@@ -114,10 +139,11 @@ export const productsRouter = router({
 		.input(z.object({ code: z.string().min(1) }))
 		.output(productSchema.nullable())
 		.query(async ({ ctx, input }) => {
-			return (await findProductByBarcode(ctx.user.id, input.code)) ?? null;
+			const p = await findProductByBarcode(ctx.user.id, input.code);
+			return p ? forCaller(ctx, p) : null;
 		}),
 
-	update: protectedProcedure
+	update: moduleProcedure("inventory")
 		.meta({
 			openapi: {
 				method: "PATCH",
@@ -157,10 +183,10 @@ export const productsRouter = router({
 				throw new TRPCError({ code: "CONFLICT", message: (err as Error).message });
 			}
 			if (!updated) throw new TRPCError({ code: "NOT_FOUND" });
-			return updated;
+			return forCaller(ctx, updated);
 		}),
 
-	delete: managerProcedure
+	delete: moduleProcedure("inventory")
 		.meta({
 			openapi: {
 				method: "DELETE",

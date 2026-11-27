@@ -6,7 +6,7 @@ import {
 	listCustomers,
 	updateCustomer,
 } from "@/lib/es";
-import { protectedProcedure, router } from "../init";
+import { moduleProcedure, router } from "../init";
 
 const customerSchema = z.object({
 	id: z.number(),
@@ -19,7 +19,7 @@ const customerSchema = z.object({
 });
 
 export const customersRouter = router({
-	list: protectedProcedure
+	list: moduleProcedure("customers", "pos", "sales", "receivables")
 		.meta({
 			openapi: {
 				method: "GET",
@@ -34,7 +34,7 @@ export const customersRouter = router({
 			return listCustomers(ctx.user.id);
 		}),
 
-	create: protectedProcedure
+	create: moduleProcedure("customers")
 		.meta({
 			openapi: {
 				method: "POST",
@@ -56,7 +56,7 @@ export const customersRouter = router({
 			return createCustomer(ctx.user.id, input);
 		}),
 
-	update: protectedProcedure
+	update: moduleProcedure("customers")
 		.meta({
 			openapi: {
 				method: "PATCH",
@@ -82,7 +82,7 @@ export const customersRouter = router({
 			return updated;
 		}),
 
-	delete: protectedProcedure
+	delete: moduleProcedure("customers")
 		.meta({
 			openapi: {
 				method: "DELETE",

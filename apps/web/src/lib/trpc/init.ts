@@ -7,7 +7,8 @@ import {
 } from "@finopenpos/api";
 import { TRPCError } from "@trpc/server";
 import { getAuthUser } from "@/lib/auth-guard";
-import { getMembership, type Role } from "@/lib/business";
+import { getMembership } from "@/lib/business";
+import { MODULES, type Module } from "@/lib/permissions";
 
 export { router, createCallerFactory, publicProcedure, protectedProcedure };
 export type { TRPCContext };
@@ -15,34 +16,57 @@ export type { TRPCContext };
 /**
  * Every signed-in member acts for the one business: ctx.user.id is the
  * business uid (the owner's id) that all data is stored under, and
- * ctx.actor is the person who is actually signed in, with their role.
+ * ctx.actor is the person who is actually signed in, with their access.
  */
 export const createTRPCContext = async (): Promise<TRPCContext> => {
   const authUser = await getAuthUser();
   if (!authUser) return { user: null, actor: null };
-  const membership = await getMembership(authUser.id);
-  if (!membership) return { user: null, actor: null };
+  const m = await getMembership(authUser.id);
+  if (!m) return { user: null, actor: null };
   return {
-    user: { id: membership.businessUid, name: authUser.name, email: authUser.email },
+    user: { id: m.businessUid, name: authUser.name, email: authUser.email },
     actor: {
       id: authUser.id,
       name: authUser.name,
       email: authUser.email,
-      role: membership.role,
-      locationId: membership.locationId,
+      role: m.role,
+      modules: m.modules,
+      locationIds: m.locationIds,
     },
   };
 };
 
-/** Procedure limited to some roles. Without an actor (tests, scripts) it acts as owner. */
-export const roleProcedure = (...roles: Role[]) =>
+/**
+ * Access of the caller. Without an actor (tests, server scripts, API
+ * clients authenticated as the business) everything is allowed.
+ */
+export function accessOf(ctx: TRPCContext): { modules: Module[]; locationIds: number[] | null; role: string } {
+  const a = ctx.actor;
+  if (!a) return { modules: [...MODULES], locationIds: null, role: "owner" };
+  return { modules: a.modules as Module[], locationIds: a.locationIds, role: a.role };
+}
+
+/** Procedure for callers holding at least one of the given modules. */
+export const moduleProcedure = (...anyOf: Module[]) =>
   protectedProcedure.use(({ ctx, next }) => {
-    const role = ctx.actor?.role ?? "owner";
-    if (!roles.includes(role)) {
-      throw new TRPCError({ code: "FORBIDDEN", message: "Your role cannot do this." });
+    const { modules } = accessOf(ctx);
+    if (!anyOf.some((m) => modules.includes(m))) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "You don't have access to this." });
     }
     return next({ ctx });
   });
 
-export const managerProcedure = roleProcedure("owner", "manager");
-export const ownerProcedure = roleProcedure("owner");
+/** Throws unless the caller may see/act on this location. */
+export function assertLocation(ctx: TRPCContext, locationId: number | null | undefined) {
+  const { locationIds } = accessOf(ctx);
+  if (locationIds === null) return;
+  if (locationId === null || locationId === undefined || !locationIds.includes(locationId)) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "That location is outside your access." });
+  }
+}
+
+/** Location filter for lists: null = no filter. */
+export function scopeOf(ctx: TRPCContext): Set<number> | null {
+  const { locationIds } = accessOf(ctx);
+  return locationIds === null ? null : new Set(locationIds);
+}

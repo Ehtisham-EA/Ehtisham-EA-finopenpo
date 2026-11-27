@@ -38,33 +38,28 @@ import { logout } from "@/app/login/actions";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { installedAddonUIs } from "@/lib/addons/installed-ui";
 import { useTRPC } from "@/lib/trpc/client";
+import type { Module } from "@/lib/permissions";
 import { useQuery } from "@tanstack/react-query";
-
-type Role = "owner" | "manager" | "staff";
 
 interface NavItem {
 	href: string;
 	/** Chave no namespace "nav" (mensagens do host + addons mescladas). */
 	labelKey: string;
 	icon: React.ComponentType<{ className?: string }>;
-	/** Roles that see this item; omitted = owner and manager. */
-	roles?: Role[];
+	/** Shown to people holding any of these modules; omitted = everyone except cashiers. */
+	modules?: Module[];
 }
 
 const coreNavItems: NavItem[] = [
-	{ href: "/admin/pos", labelKey: "pos", icon: ShoppingCartIcon, roles: ["owner", "manager", "staff"] },
-	{ href: "/admin", labelKey: "dashboard", icon: LayoutDashboardIcon },
-	{ href: "/admin/products", labelKey: "products", icon: PackageIcon, roles: ["owner", "manager", "staff"] },
-	{ href: "/admin/orders", labelKey: "orders", icon: ShoppingBagIcon },
-	{ href: "/admin/customers", labelKey: "customers", icon: UsersIcon },
-	{ href: "/admin/cashier", labelKey: "cashier", icon: DollarSignIcon },
-	{ href: "/admin/locations", labelKey: "locations", icon: MapPinIcon },
-	{ href: "/admin/staff", labelKey: "staff", icon: UserCogIcon, roles: ["owner"] },
-	{
-		href: "/admin/payment-methods",
-		labelKey: "paymentMethods",
-		icon: CreditCardIcon,
-	},
+	{ href: "/admin/pos", labelKey: "pos", icon: ShoppingCartIcon, modules: ["pos"] },
+	{ href: "/admin", labelKey: "dashboard", icon: LayoutDashboardIcon, modules: ["sales", "financials", "receivables", "payables", "inventory", "customers", "settings", "users"] },
+	{ href: "/admin/products", labelKey: "products", icon: PackageIcon, modules: ["inventory"] },
+	{ href: "/admin/orders", labelKey: "orders", icon: ShoppingBagIcon, modules: ["sales"] },
+	{ href: "/admin/customers", labelKey: "customers", icon: UsersIcon, modules: ["customers"] },
+	{ href: "/admin/cashier", labelKey: "cashier", icon: DollarSignIcon, modules: ["financials"] },
+	{ href: "/admin/locations", labelKey: "locations", icon: MapPinIcon, modules: ["settings"] },
+	{ href: "/admin/staff", labelKey: "staff", icon: UserCogIcon, modules: ["users"] },
+	{ href: "/admin/payment-methods", labelKey: "paymentMethods", icon: CreditCardIcon, modules: ["settings"] },
 ];
 
 // Brazilian fiscal (NF-e/NFC-e) pages only when NEXT_PUBLIC_ENABLE_FISCAL=1.
@@ -82,9 +77,9 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
 	const t = useTranslations("nav");
 	const trpc = useTRPC();
 	const { data: me } = useQuery(trpc.staff.me.queryOptions());
-	const role: Role = me?.role ?? "staff";
+	const modules = me?.modules ?? [];
 	const navItems = allNavItems.filter((item) =>
-		(item.roles ?? ["owner", "manager"]).includes(role),
+		item.modules ? item.modules.some((m) => modules.includes(m)) : me?.role !== "cashier",
 	);
 
 	const pageNames: Record<string, string> = Object.fromEntries(

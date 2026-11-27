@@ -3,6 +3,7 @@ import { addonRouters } from "@/lib/addons/installed";
 import { router } from "./init";
 import { customersRouter } from "./routers/customers";
 import { locationsRouter } from "./routers/locations";
+import { overviewRouter } from "./routers/overview";
 import { staffRouter } from "./routers/staff";
 import { stockRouter } from "./routers/stock";
 import { dashboardRouter } from "./routers/dashboard";
@@ -19,6 +20,7 @@ export const appRouter = router({
 	paymentMethods: paymentMethodsRouter,
 	dashboard: dashboardRouter,
 	locations: locationsRouter,
+	overview: overviewRouter,
 	stock: stockRouter,
 	staff: staffRouter,
 	// Routers contribuídos pelos addons instalados (fiscal, ...)

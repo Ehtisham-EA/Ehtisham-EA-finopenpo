@@ -25,6 +25,8 @@ export async function register() {
 		if (businessUid) {
 			const { ensureLocationSetup } = await import("@/lib/es/setup");
 			await ensureLocationSetup(businessUid);
+			const { ensureDemoTeam } = await import("@/lib/es/setup");
+			await ensureDemoTeam(businessUid);
 		}
 
 		// Seeds dos addons (dados de referência, ex.: municípios IBGE)

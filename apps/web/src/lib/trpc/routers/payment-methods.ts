@@ -6,7 +6,7 @@ import {
 	listPaymentMethods,
 	renamePaymentMethod,
 } from "@/lib/es";
-import { protectedProcedure, router } from "../init";
+import { moduleProcedure, router } from "../init";
 
 const paymentMethodSchema = z.object({
 	id: z.number(),
@@ -15,7 +15,7 @@ const paymentMethodSchema = z.object({
 });
 
 export const paymentMethodsRouter = router({
-	list: protectedProcedure
+	list: moduleProcedure("pos", "sales", "financials", "settings")
 		.meta({
 			openapi: {
 				method: "GET",
@@ -30,7 +30,7 @@ export const paymentMethodsRouter = router({
 			return listPaymentMethods();
 		}),
 
-	create: protectedProcedure
+	create: moduleProcedure("settings")
 		.meta({
 			openapi: {
 				method: "POST",
@@ -45,7 +45,7 @@ export const paymentMethodsRouter = router({
 			return createPaymentMethod(ctx.user.id, input.name.trim());
 		}),
 
-	update: protectedProcedure
+	update: moduleProcedure("settings")
 		.meta({
 			openapi: {
 				method: "PATCH",
@@ -66,7 +66,7 @@ export const paymentMethodsRouter = router({
 			return updated;
 		}),
 
-	delete: protectedProcedure
+	delete: moduleProcedure("settings")
 		.meta({
 			openapi: {
 				method: "DELETE",

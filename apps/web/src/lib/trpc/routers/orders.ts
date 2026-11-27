@@ -4,10 +4,17 @@ import {
 	deleteOrder,
 	getOrderDetail,
 	listOrders,
+	loadOrder,
 	placeOrder,
 	updateOrder,
 } from "@/lib/es";
-import { protectedProcedure, router } from "../init";
+import { assertLocation, moduleProcedure, router, scopeOf, type TRPCContext } from "../init";
+
+/** Orders at locations outside the caller's scope are invisible to them. */
+function visible(ctx: TRPCContext, locationId: number | null): boolean {
+	const scope = scopeOf(ctx);
+	return !scope || (locationId !== null && scope.has(locationId));
+}
 
 const orderWithCustomerSchema = z.object({
 	id: z.number(),
@@ -51,7 +58,7 @@ const orderDetailSchema = z.object({
 });
 
 export const ordersRouter = router({
-	get: protectedProcedure
+	get: moduleProcedure("sales")
 		.meta({
 			openapi: {
 				method: "GET",
@@ -63,10 +70,11 @@ export const ordersRouter = router({
 		.input(z.object({ id: z.number() }))
 		.output(orderDetailSchema.nullable())
 		.query(async ({ ctx, input }) => {
-			return getOrderDetail(ctx.user.id, input.id);
+			const order = await getOrderDetail(ctx.user.id, input.id);
+			return order && visible(ctx, order.location_id) ? order : null;
 		}),
 
-	list: protectedProcedure
+	list: moduleProcedure("sales")
 		.meta({
 			openapi: {
 				method: "GET",
@@ -78,10 +86,10 @@ export const ordersRouter = router({
 		.input(z.void())
 		.output(z.array(orderWithCustomerSchema))
 		.query(async ({ ctx }) => {
-			return listOrders(ctx.user.id);
+			return (await listOrders(ctx.user.id)).filter((o) => visible(ctx, o.location_id));
 		}),
 
-	create: protectedProcedure
+	create: moduleProcedure("pos")
 		.meta({
 			openapi: {
 				method: "POST",
@@ -110,7 +118,11 @@ export const ordersRouter = router({
 		)
 		.output(orderWithCustomerSchema)
 		.mutation(async ({ ctx, input }) => {
-			const locationId = input.locationId ?? ctx.actor?.locationId ?? undefined;
+			const locationId = input.locationId ?? ctx.actor?.locationIds?.[0] ?? undefined;
+			if (ctx.actor && locationId === undefined) {
+				throw new TRPCError({ code: "BAD_REQUEST", message: "No shop is assigned to your login." });
+			}
+			if (locationId !== undefined) assertLocation(ctx, locationId);
 			const products = input.products.map((p) => ({
 				product_id: p.id,
 				quantity: p.quantity,
@@ -132,7 +144,7 @@ export const ordersRouter = router({
 			});
 		}),
 
-	update: protectedProcedure
+	update: moduleProcedure("sales")
 		.meta({
 			openapi: {
 				method: "PATCH",
@@ -151,12 +163,14 @@ export const ordersRouter = router({
 		.output(orderWithCustomerSchema)
 		.mutation(async ({ ctx, input }) => {
 			const { id, ...data } = input;
+			const { state } = await loadOrder(id);
+			if (!state || !visible(ctx, state.location_id)) throw new TRPCError({ code: "NOT_FOUND" });
 			const updated = await updateOrder(ctx.user.id, id, data);
 			if (!updated) throw new TRPCError({ code: "NOT_FOUND" });
 			return updated;
 		}),
 
-	delete: protectedProcedure
+	delete: moduleProcedure("sales")
 		.meta({
 			openapi: {
 				method: "DELETE",
@@ -168,7 +182,8 @@ export const ordersRouter = router({
 		.input(z.object({ id: z.number() }))
 		.output(z.object({ success: z.boolean() }))
 		.mutation(async ({ ctx, input }) => {
-			await deleteOrder(ctx.user.id, input.id);
+			const { state } = await loadOrder(input.id);
+			if (state && visible(ctx, state.location_id)) await deleteOrder(ctx.user.id, input.id);
 			return { success: true };
 		}),
 });

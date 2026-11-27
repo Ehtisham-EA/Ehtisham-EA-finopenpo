@@ -11,13 +11,22 @@ import { useRef } from "react";
 import { useTranslations } from "next-intl";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 
+/** Demo logins created on demo installs (password test1234). */
+const DEMO_LOGINS: [string, string][] = [
+  ["Owner", "test@example.com"],
+  ["Admin", "admin@example.com"],
+  ["Finance", "finance@example.com"],
+  ["Operations", "ops@example.com"],
+  ["Cashier", "cashier@example.com"],
+];
+
 export default function LoginPage() {
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const t = useTranslations("login");
 
-  function fillDemo() {
-    if (emailRef.current) emailRef.current.value = "test@example.com";
+  function fillDemo(email = "test@example.com") {
+    if (emailRef.current) emailRef.current.value = email;
     if (passwordRef.current) passwordRef.current.value = "test1234";
   }
 
@@ -65,14 +74,16 @@ export default function LoginPage() {
               <Button className="w-full" formAction={login}>
                 {t("submit")}
               </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full"
-                onClick={fillDemo}
-              >
-                {t("fillDemo")}
-              </Button>
+              <div className="space-y-1">
+                <p className="text-xs text-center text-muted-foreground">{t("fillDemo")}</p>
+                <div className="grid grid-cols-3 gap-1 sm:grid-cols-5">
+                  {DEMO_LOGINS.map(([label, email]) => (
+                    <Button key={email} type="button" variant="outline" size="sm" onClick={() => fillDemo(email)}>
+                      {label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
               <p className="text-sm text-center text-muted-foreground">
                 {t("noAccount")}{" "}
                 <Link

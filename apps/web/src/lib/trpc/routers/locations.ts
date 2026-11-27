@@ -1,7 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod/v4";
 import { createLocation, listLocations, updateLocation } from "@/lib/es";
-import { managerProcedure, protectedProcedure, router } from "../init";
+import { moduleProcedure, protectedProcedure, router, scopeOf } from "../init";
 
 const locationSchema = z.object({
 	id: z.number(),
@@ -17,9 +17,13 @@ export const locationsRouter = router({
 		.meta({ openapi: { method: "GET", path: "/locations", tags: ["Locations"], summary: "List warehouses and shops" } })
 		.input(z.void())
 		.output(z.array(locationSchema))
-		.query(({ ctx }) => listLocations(ctx.user.id)),
+		.query(async ({ ctx }) => {
+			const scope = scopeOf(ctx);
+			const all = await listLocations(ctx.user.id);
+			return scope ? all.filter((l) => scope.has(l.id)) : all;
+		}),
 
-	create: managerProcedure
+	create: moduleProcedure("settings")
 		.meta({ openapi: { method: "POST", path: "/locations", tags: ["Locations"], summary: "Add a warehouse or shop" } })
 		.input(
 			z.object({
@@ -31,7 +35,7 @@ export const locationsRouter = router({
 		.output(locationSchema)
 		.mutation(({ ctx, input }) => createLocation(ctx.user.id, input)),
 
-	update: managerProcedure
+	update: moduleProcedure("settings")
 		.meta({ openapi: { method: "PATCH", path: "/locations/{id}", tags: ["Locations"], summary: "Rename, move or deactivate a location" } })
 		.input(
 			z.object({

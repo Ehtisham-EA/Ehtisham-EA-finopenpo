@@ -1,9 +1,9 @@
 import { z } from "zod/v4";
 import { listTransactions } from "@/lib/es";
-import { protectedProcedure, router } from "../init";
+import { moduleProcedure, router } from "../init";
 
 export const dashboardRouter = router({
-	stats: protectedProcedure
+	stats: moduleProcedure("financials", "sales")
 		.meta({
 			openapi: {
 				method: "GET",

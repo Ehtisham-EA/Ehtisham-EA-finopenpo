@@ -61,7 +61,8 @@ export default function POSPage() {
 	const [chosenLocation, setChosenLocation] = useState<number | null>(null);
 	useEffect(() => setChosenLocation(readSavedLocation()), []);
 	const activeLocations = locations.filter((l) => l.active);
-	const fixedLocation = me?.role === "staff" ? me.locationId : null;
+	// Cashiers sell at their one shop; anyone else with till access picks within their scope.
+	const fixedLocation = me?.role === "cashier" ? (me.locationIds?.[0] ?? null) : null;
 	const locationId =
 		fixedLocation ??
 		activeLocations.find((l) => l.id === chosenLocation)?.id ??
@@ -181,6 +182,14 @@ export default function POSPage() {
 			...(Number.isNaN(tenderedCents) ? {} : { amountTendered: tenderedCents }),
 		});
 	};
+
+	if (me && !me.modules.includes("pos")) {
+		return (
+			<Card className="mx-auto max-w-md">
+				<CardContent className="p-6 text-sm text-muted-foreground">{t("tillOnlyForCashiers")}</CardContent>
+			</Card>
+		);
+	}
 
 	if (loadingProducts || loadingLocations) {
 		return (

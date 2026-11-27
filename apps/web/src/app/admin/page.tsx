@@ -1,431 +1,311 @@
 "use client";
 
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardContent,
-  CardDescription,
-} from "@finopenpos/ui/components/card";
-import {
-  ChartTooltipContent,
-  ChartTooltip,
-  ChartContainer,
-  ChartLegend,
-  ChartLegendContent,
-  type ChartConfig,
-} from "@finopenpos/ui/components/chart";
-import {
-  DollarSign,
-  TrendingDown,
-  TrendingUp,
-  Wallet,
-} from "lucide-react";
-import {
-  Pie,
-  PieChart,
-  CartesianGrid,
-  XAxis,
-  YAxis,
-  Bar,
-  BarChart,
-  Area,
-  AreaChart,
-  Cell,
-  Label,
-} from "recharts";
-import { formatCurrency, formatShortDate } from "@/lib/utils";
+import { Badge } from "@finopenpos/ui/components/badge";
+import { Button } from "@finopenpos/ui/components/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@finopenpos/ui/components/card";
 import { Skeleton } from "@finopenpos/ui/components/skeleton";
-import { useTRPC } from "@/lib/trpc/client";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@finopenpos/ui/components/table";
 import { useQuery } from "@tanstack/react-query";
-import { useTranslations, useLocale } from "next-intl";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useLocale, useTranslations } from "next-intl";
+import { useEffect, useState } from "react";
+import { useTRPC } from "@/lib/trpc/client";
+import type { RouterOutputs } from "@/lib/trpc/router";
+import { formatCurrency } from "@/lib/utils";
 
-const CHART_COLORS = [
-  "hsl(var(--chart-1))",
-  "hsl(var(--chart-2))",
-  "hsl(var(--chart-3))",
-  "hsl(var(--chart-4))",
-  "hsl(var(--chart-5))",
-];
+type Overview = RouterOutputs["overview"]["get"];
+const PERIODS = [7, 30, 90] as const;
 
-export default function Page() {
-  const trpc = useTRPC();
-  const { data, isLoading } = useQuery(trpc.dashboard.stats.queryOptions());
-  const t = useTranslations("dashboard");
-  const locale = useLocale();
-
-  if (isLoading || !data) {
-    return (
-      <div className="grid flex-1 items-start gap-6">
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <Card key={i}>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <Skeleton className="h-4 w-24" />
-                <Skeleton className="h-4 w-4" />
-              </CardHeader>
-              <CardContent>
-                <Skeleton className="h-8 w-28 mb-2" />
-                <Skeleton className="h-3 w-40" />
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-        <div className="grid gap-6 lg:grid-cols-2">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Card key={i}>
-              <CardHeader className="pb-2">
-                <Skeleton className="h-5 w-32" />
-                <Skeleton className="h-3 w-48" />
-              </CardHeader>
-              <CardContent>
-                <Skeleton className="h-[280px] w-full" />
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  const profitIsPositive = data.totalProfit >= 0;
-
-  return (
-    <div className="grid flex-1 items-start gap-6 min-w-0 overflow-hidden">
-      {/* KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">
-              {t("totalRevenue")}
-            </CardTitle>
-            <DollarSign className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {formatCurrency(data.totalRevenue, locale)}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {t("completedIncome")}
-            </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">
-              {t("totalExpenses")}
-            </CardTitle>
-            <Wallet className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {formatCurrency(data.totalExpenses, locale)}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {t("completedExpenses")}
-            </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">{t("netProfit")}</CardTitle>
-            {profitIsPositive ? (
-              <TrendingUp className="h-4 w-4 text-emerald-500" />
-            ) : (
-              <TrendingDown className="h-4 w-4 text-red-500" />
-            )}
-          </CardHeader>
-          <CardContent>
-            <div
-              className={`text-2xl font-bold ${profitIsPositive ? "text-emerald-600" : "text-red-600"}`}
-            >
-              {formatCurrency(data.totalProfit, locale)}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {t("profitDescription")}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Charts Grid */}
-      <div className="grid gap-6 lg:grid-cols-2 min-w-0">
-        <CategoryPieChart
-          title={t("revenueByCategory")}
-          description={t("revenueBreakdown")}
-          data={data.revenueByCategory}
-        />
-
-        <CategoryPieChart
-          title={t("expensesByCategory")}
-          description={t("expensesBreakdown")}
-          data={data.expensesByCategory}
-        />
-
-        <ProfitMarginChart data={data.profitMargin} />
-        <CashFlowChart data={data.cashFlow} />
-      </div>
-    </div>
-  );
+function Kpi({ label, value, tone }: { label: string; value: string; tone?: "good" | "bad" }) {
+	return (
+		<Card>
+			<CardHeader className="pb-2">
+				<CardDescription>{label}</CardDescription>
+				<CardTitle className={`text-2xl tabular-nums ${tone === "good" ? "text-emerald-600" : tone === "bad" ? "text-red-600" : ""}`}>{value}</CardTitle>
+			</CardHeader>
+		</Card>
+	);
 }
 
-/** Reusable donut chart for category breakdowns. */
-function CategoryPieChart({
-  title,
-  description,
-  data,
-}: {
-  title: string;
-  description: string;
-  data: Record<string, number>;
-}) {
-  const t = useTranslations("dashboard");
-  const tc = useTranslations("common");
-  const locale = useLocale();
-  const entries = Object.entries(data);
-  const total = entries.reduce((sum, [, v]) => sum + v, 0);
+export default function DashboardPage() {
+	const trpc = useTRPC();
+	const router = useRouter();
+	const t = useTranslations("overview");
+	const locale = useLocale();
+	const money = (c: number) => formatCurrency(c, locale);
+	const [days, setDays] = useState<number>(30);
+	const { data: me } = useQuery(trpc.staff.me.queryOptions());
+	const isCashier = me?.role === "cashier";
+	const { data, isLoading } = useQuery({ ...trpc.overview.get.queryOptions({ days }), enabled: !!me && !isCashier });
 
-  const chartData = entries.map(([category, value], i) => ({
-    category,
-    value,
-    fill: CHART_COLORS[i % CHART_COLORS.length],
-  }));
+	// Cashiers have one screen: the till.
+	useEffect(() => {
+		if (isCashier) router.replace("/admin/pos");
+	}, [isCashier, router]);
 
-  const chartConfig: ChartConfig = Object.fromEntries(
-    entries.map(([category], i) => [
-      category,
-      {
-        label: category.charAt(0).toUpperCase() + category.slice(1),
-        color: CHART_COLORS[i % CHART_COLORS.length],
-      },
-    ])
-  );
+	if (!me || isCashier || isLoading || !data) {
+		return (
+			<div className="grid gap-4 md:grid-cols-3">
+				<Skeleton className="h-28" /><Skeleton className="h-28" /><Skeleton className="h-28" />
+				<Skeleton className="h-64 md:col-span-3" />
+			</div>
+		);
+	}
 
-  return (
-    <Card className="min-w-0 overflow-hidden">
-      <CardHeader className="pb-2">
-        <CardTitle>{title}</CardTitle>
-        <CardDescription>{description}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        {entries.length === 0 ? (
-          <EmptyState message={t("noDataYet", { section: title.toLowerCase() })} />
-        ) : (
-          <ChartContainer
-            config={chartConfig}
-            className="mx-auto aspect-square max-h-[280px]"
-          >
-            <PieChart>
-              <ChartTooltip
-                content={
-                  <ChartTooltipContent
-                    nameKey="category"
-                    formatter={(value) => formatCurrency(Number(value), locale)}
-                  />
-                }
-              />
-              <Pie
-                data={chartData}
-                dataKey="value"
-                nameKey="category"
-                innerRadius={60}
-                strokeWidth={2}
-                stroke="hsl(var(--background))"
-              >
-                <Label
-                  content={({ viewBox }) => {
-                    if (viewBox && "cx" in viewBox && "cy" in viewBox) {
-                      return (
-                        <text
-                          x={viewBox.cx}
-                          y={viewBox.cy}
-                          textAnchor="middle"
-                          dominantBaseline="middle"
-                        >
-                          <tspan
-                            x={viewBox.cx}
-                            y={viewBox.cy}
-                            className="fill-foreground text-xl font-bold"
-                          >
-                            {formatCurrency(total, locale)}
-                          </tspan>
-                          <tspan
-                            x={viewBox.cx}
-                            y={(viewBox.cy || 0) + 20}
-                            className="fill-muted-foreground text-xs"
-                          >
-                            {tc("total")}
-                          </tspan>
-                        </text>
-                      );
-                    }
-                  }}
-                />
-              </Pie>
-              <ChartLegend content={<ChartLegendContent nameKey="category" />} />
-            </PieChart>
-          </ChartContainer>
-        )}
-      </CardContent>
-    </Card>
-  );
+	const scopeLabel = me.locationIds === null ? t("allLocations") : data.locations.map((l) => l.name).join(", ");
+	const finance = me.role === "finance";
+	const sections = finance
+		? [<MoneyOwed key="owed" data={data} t={t} />, <Expenses key="exp" data={data} t={t} money={money} />, <Sales key="sales" data={data} t={t} money={money} />, <Pnl key="pnl" data={data} t={t} money={money} scoped={me.locationIds !== null} />]
+		: [<Sales key="sales" data={data} t={t} money={money} />, <Pnl key="pnl" data={data} t={t} money={money} scoped={me.locationIds !== null} />, <MoneyOwed key="owed" data={data} t={t} />, <Stock key="stock" data={data} t={t} money={money} />, <Expenses key="exp" data={data} t={t} money={money} />];
+
+	return (
+		<div className="grid gap-4">
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<div>
+					<h2 className="text-xl font-semibold">{t(`title_${me.role}` as "title_owner", { name: me.name })}</h2>
+					<p className="text-sm text-muted-foreground">{scopeLabel}</p>
+				</div>
+				{(data.sales || data.profitAndLoss) && (
+					<div className="flex gap-1">
+						{PERIODS.map((p) => (
+							<Button key={p} size="sm" variant={days === p ? "default" : "outline"} onClick={() => setDays(p)}>
+								{t("lastDays", { days: p })}
+							</Button>
+						))}
+					</div>
+				)}
+			</div>
+			{sections}
+			{me.modules.includes("users") && (
+				<Card>
+					<CardHeader className="flex flex-row items-center justify-between">
+						<div>
+							<CardTitle>{t("team")}</CardTitle>
+							<CardDescription>{t("teamHint")}</CardDescription>
+						</div>
+						<Button asChild variant="outline"><Link href="/admin/staff">{t("manageTeam")}</Link></Button>
+					</CardHeader>
+				</Card>
+			)}
+		</div>
+	);
 }
 
-function ProfitMarginChart({
-  data,
-}: {
-  data: { date: string; margin: number }[];
-}) {
-  const t = useTranslations("dashboard");
-  const locale = useLocale();
+type T = ReturnType<typeof useTranslations<"overview">>;
 
-  const chartConfig = {
-    margin: {
-      label: t("marginPercent"),
-      color: "hsl(var(--chart-1))",
-    },
-  } satisfies ChartConfig;
-
-  return (
-    <Card className="min-w-0 overflow-hidden">
-      <CardHeader className="pb-2">
-        <CardTitle>{t("profitMargin")}</CardTitle>
-        <CardDescription>{t("dailyProfitMargin")}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        {data.length === 0 ? (
-          <EmptyState message={t("noDataYet", { section: t("profitMargin").toLowerCase() })} />
-        ) : (
-          <ChartContainer config={chartConfig} className="h-[280px] w-full">
-            <BarChart accessibilityLayer data={data}>
-              <CartesianGrid vertical={false} strokeDasharray="3 3" />
-              <XAxis
-                dataKey="date"
-                tickLine={false}
-                tickMargin={10}
-                axisLine={false}
-                tickFormatter={(v) => formatShortDate(v, locale)}
-              />
-              <YAxis
-                tickLine={false}
-                axisLine={false}
-                tickFormatter={(v) => `${v}%`}
-                width={50}
-              />
-              <ChartTooltip
-                content={
-                  <ChartTooltipContent
-                    labelFormatter={(label) => formatShortDate(String(label), locale)}
-                    formatter={(value) => `${value}%`}
-                  />
-                }
-              />
-              <Bar dataKey="margin" radius={[4, 4, 0, 0]}>
-                {data.map((entry, i) => (
-                  <Cell
-                    key={`cell-${i}`}
-                    fill={
-                      entry.margin >= 0
-                        ? "hsl(var(--chart-2))"
-                        : "hsl(var(--chart-5))"
-                    }
-                  />
-                ))}
-              </Bar>
-            </BarChart>
-          </ChartContainer>
-        )}
-      </CardContent>
-    </Card>
-  );
+function Sales({ data, t, money }: { data: Overview; t: T; money: (c: number) => string }) {
+	if (!data.sales) return null;
+	const { total, perLocation } = data.sales;
+	const max = Math.max(1, ...perLocation.map((r) => r.revenue));
+	return (
+		<>
+			<div className="grid gap-4 sm:grid-cols-3">
+				<Kpi label={t("revenue")} value={money(total.revenue)} />
+				<Kpi label={t("sales")} value={String(total.orders)} />
+				<Kpi label={t("grossProfit")} value={money(total.grossProfit)} tone={total.grossProfit >= 0 ? "good" : "bad"} />
+			</div>
+			<Card>
+				<CardHeader>
+					<CardTitle>{t("salesPerShop")}</CardTitle>
+					<CardDescription>{t("salesPerShopHint", { days: data.periodDays })}</CardDescription>
+				</CardHeader>
+				<CardContent>
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>{t("location")}</TableHead>
+								<TableHead className="w-1/3" />
+								<TableHead className="text-right">{t("sales")}</TableHead>
+								<TableHead className="text-right">{t("revenue")}</TableHead>
+								<TableHead className="hidden text-right sm:table-cell">{t("grossProfit")}</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{perLocation.map((r) => (
+								<TableRow key={r.locationId ?? "none"}>
+									<TableCell className="font-medium">{r.kind === "unassigned" ? t("beforeLocations") : r.name}</TableCell>
+									<TableCell><div className="h-2 rounded bg-primary/70" style={{ width: `${(r.revenue / max) * 100}%` }} /></TableCell>
+									<TableCell className="text-right tabular-nums">{r.orders}</TableCell>
+									<TableCell className="text-right tabular-nums">{money(r.revenue)}</TableCell>
+									<TableCell className="hidden text-right tabular-nums sm:table-cell">{money(r.grossProfit)}</TableCell>
+								</TableRow>
+							))}
+							<TableRow className="font-semibold">
+								<TableCell>{t("combined")}</TableCell>
+								<TableCell />
+								<TableCell className="text-right tabular-nums">{total.orders}</TableCell>
+								<TableCell className="text-right tabular-nums">{money(total.revenue)}</TableCell>
+								<TableCell className="hidden text-right tabular-nums sm:table-cell">{money(total.grossProfit)}</TableCell>
+							</TableRow>
+						</TableBody>
+					</Table>
+				</CardContent>
+			</Card>
+		</>
+	);
 }
 
-function CashFlowChart({
-  data,
-}: {
-  data: { date: string; amount: number }[];
-}) {
-  const t = useTranslations("dashboard");
-  const locale = useLocale();
-
-  const chartConfig = {
-    amount: {
-      label: t("cashFlow"),
-      color: "hsl(var(--chart-3))",
-    },
-  } satisfies ChartConfig;
-
-  return (
-    <Card className="min-w-0 overflow-hidden">
-      <CardHeader className="pb-2">
-        <CardTitle>{t("cashFlow")}</CardTitle>
-        <CardDescription>{t("dailyTransactionVolume")}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        {data.length === 0 ? (
-          <EmptyState message={t("noDataYet", { section: t("cashFlow").toLowerCase() })} />
-        ) : (
-          <ChartContainer config={chartConfig} className="h-[280px] w-full">
-            <AreaChart
-              accessibilityLayer
-              data={data}
-              margin={{ left: 12, right: 12 }}
-            >
-              <CartesianGrid vertical={false} strokeDasharray="3 3" />
-              <XAxis
-                dataKey="date"
-                tickLine={false}
-                axisLine={false}
-                tickMargin={8}
-                tickFormatter={(v) => formatShortDate(v, locale)}
-              />
-              <YAxis
-                tickLine={false}
-                axisLine={false}
-                tickFormatter={(v) => formatCurrency(v * 100, locale)}
-                width={60}
-              />
-              <ChartTooltip
-                content={
-                  <ChartTooltipContent
-                    labelFormatter={(label) => formatShortDate(String(label), locale)}
-                    formatter={(value) => formatCurrency(Number(value), locale)}
-                  />
-                }
-              />
-              <defs>
-                <linearGradient id="fillAmount" x1="0" y1="0" x2="0" y2="1">
-                  <stop
-                    offset="5%"
-                    stopColor="var(--color-amount)"
-                    stopOpacity={0.8}
-                  />
-                  <stop
-                    offset="95%"
-                    stopColor="var(--color-amount)"
-                    stopOpacity={0.1}
-                  />
-                </linearGradient>
-              </defs>
-              <Area
-                dataKey="amount"
-                type="monotone"
-                fill="url(#fillAmount)"
-                stroke="var(--color-amount)"
-                strokeWidth={2}
-              />
-            </AreaChart>
-          </ChartContainer>
-        )}
-      </CardContent>
-    </Card>
-  );
+function Pnl({ data, t, money, scoped }: { data: Overview; t: T; money: (c: number) => string; scoped: boolean }) {
+	const p = data.profitAndLoss;
+	if (!p) return null;
+	const rows: [string, number, boolean?][] = [
+		[t("revenue"), p.revenue],
+		[t("costOfGoods"), -p.cogs],
+		[t("grossProfit"), p.grossProfit, true],
+		[t("expenses"), -p.expenses],
+		[t("netProfit"), p.netProfit, true],
+	];
+	return (
+		<Card>
+			<CardHeader>
+				<CardTitle>{t("pnl")}</CardTitle>
+				<CardDescription>{t("pnlHint", { days: data.periodDays })}</CardDescription>
+			</CardHeader>
+			<CardContent>
+				<dl className="grid max-w-md gap-1">
+					{rows.map(([label, value, strong]) => (
+						<div key={label} className={`flex justify-between ${strong ? "border-t pt-1 font-semibold" : ""}`}>
+							<dt>{label}</dt>
+							<dd className={`tabular-nums ${value < 0 && strong ? "text-red-600" : ""}`}>{money(value)}</dd>
+						</div>
+					))}
+				</dl>
+				<p className="mt-3 text-xs text-muted-foreground">{scoped ? t("expensesScopedNote") : t("expensesNote")}</p>
+			</CardContent>
+		</Card>
+	);
 }
 
-function EmptyState({ message }: { message: string }) {
-  return (
-    <div className="flex h-[280px] items-center justify-center">
-      <p className="text-sm text-muted-foreground">{message}</p>
-    </div>
-  );
+function MoneyOwed({ data, t }: { data: Overview; t: T }) {
+	if (!data.receivables && !data.payables) return null;
+	return (
+		<div className="grid gap-4 sm:grid-cols-2">
+			{data.receivables && (
+				<Card>
+					<CardHeader>
+						<CardTitle>{t("receivables")}</CardTitle>
+						<CardDescription>{t("receivablesHint")}</CardDescription>
+					</CardHeader>
+					<CardContent><Badge variant="outline">{t("comingPhase3")}</Badge></CardContent>
+				</Card>
+			)}
+			{data.payables && (
+				<Card>
+					<CardHeader>
+						<CardTitle>{t("payables")}</CardTitle>
+						<CardDescription>{t("payablesHint")}</CardDescription>
+					</CardHeader>
+					<CardContent><Badge variant="outline">{t("comingPhase3")}</Badge></CardContent>
+				</Card>
+			)}
+		</div>
+	);
+}
+
+function Expenses({ data, t, money }: { data: Overview; t: T; money: (c: number) => string }) {
+	if (!data.expenses || data.expenses.length === 0) return null;
+	return (
+		<Card>
+			<CardHeader>
+				<CardTitle>{t("expenseLog")}</CardTitle>
+				<CardDescription>{t("expenseLogHint")}</CardDescription>
+			</CardHeader>
+			<CardContent>
+				<Table>
+					<TableBody>
+						{data.expenses.map((e) => (
+							<TableRow key={e.id}>
+								<TableCell className="whitespace-nowrap text-sm text-muted-foreground">{new Date(e.date).toLocaleDateString()}</TableCell>
+								<TableCell>{e.description ?? "—"}</TableCell>
+								<TableCell className="hidden capitalize sm:table-cell">{e.category ?? ""}</TableCell>
+								<TableCell className="text-right tabular-nums">{money(e.amount)}</TableCell>
+							</TableRow>
+						))}
+					</TableBody>
+				</Table>
+			</CardContent>
+		</Card>
+	);
+}
+
+function Stock({ data, t, money }: { data: Overview; t: T; money: (c: number) => string }) {
+	const s = data.stock;
+	if (!s) return null;
+	return (
+		<>
+			<Card>
+				<CardHeader>
+					<CardTitle>{t("stockPerLocation")}</CardTitle>
+				</CardHeader>
+				<CardContent>
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>{t("location")}</TableHead>
+								<TableHead className="text-right">{t("units")}</TableHead>
+								<TableHead className="text-right">{t("valueAtCost")}</TableHead>
+								<TableHead className="text-right">{t("lowStock")}</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{s.perLocation.map((r) => (
+								<TableRow key={r.locationId}>
+									<TableCell className="font-medium">{r.name} <span className="text-xs text-muted-foreground">({r.kind === "shop" ? t("shop") : t("warehouse")})</span></TableCell>
+									<TableCell className="text-right tabular-nums">{r.units}</TableCell>
+									<TableCell className="text-right tabular-nums">{money(r.valueAtCost)}</TableCell>
+									<TableCell className="text-right">{r.lowStockItems > 0 ? <Badge variant="destructive">{r.lowStockItems}</Badge> : "0"}</TableCell>
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
+				</CardContent>
+			</Card>
+			<div className="grid gap-4 lg:grid-cols-2">
+				<Card>
+					<CardHeader>
+						<CardTitle>{t("lowStockItems")}</CardTitle>
+						<CardDescription>{t("lowStockHint")}</CardDescription>
+					</CardHeader>
+					<CardContent>
+						{s.lowStock.length === 0 ? (
+							<p className="text-sm text-muted-foreground">{t("noLowStock")}</p>
+						) : (
+							<Table>
+								<TableBody>
+									{s.lowStock.map((r) => (
+										<TableRow key={`${r.productId}-${r.locationId}`}>
+											<TableCell className="font-medium">{r.name}</TableCell>
+											<TableCell className="text-sm text-muted-foreground">{r.locationName}</TableCell>
+											<TableCell className="text-right"><Badge variant="destructive">{r.qty}</Badge> <span className="text-xs text-muted-foreground">/ {r.reorderLevel}</span></TableCell>
+										</TableRow>
+									))}
+								</TableBody>
+							</Table>
+						)}
+					</CardContent>
+				</Card>
+				<Card>
+					<CardHeader>
+						<CardTitle>{t("stockInOut")}</CardTitle>
+						<CardDescription>{t("stockInOutHint")}</CardDescription>
+					</CardHeader>
+					<CardContent>
+						<Table>
+							<TableBody>
+								{s.recentMovements.map((m) => (
+									<TableRow key={m.id}>
+										<TableCell className="whitespace-nowrap text-sm text-muted-foreground">{new Date(m.date).toLocaleDateString()}</TableCell>
+										<TableCell>{t(`reason_${m.reason}` as "reason_sale")}</TableCell>
+										<TableCell className="text-sm">{m.locations.join(" → ")}</TableCell>
+										<TableCell className={`text-right tabular-nums ${m.units < 0 ? "text-red-600" : "text-emerald-600"}`}>{m.units > 0 ? `+${m.units}` : m.units}</TableCell>
+									</TableRow>
+								))}
+							</TableBody>
+						</Table>
+					</CardContent>
+				</Card>
+			</div>
+		</>
+	);
 }

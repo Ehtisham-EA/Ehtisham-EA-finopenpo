@@ -2,15 +2,21 @@ import { asc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { members, user } from "@/lib/db/schema";
 
-export type Role = "owner" | "manager" | "staff";
-export const ROLES: Role[] = ["owner", "manager", "staff"];
+import { type Access, type Module, resolveAccess } from "@/lib/permissions";
 
-export interface Membership {
+export interface Membership extends Access {
 	userId: string;
-	role: Role;
-	locationId: number | null;
 	/** uid all business data is stored under (the owner's user id). */
 	businessUid: string;
+}
+
+function parseJson<T>(text: string | null): T | null {
+	if (!text) return null;
+	try {
+		return JSON.parse(text) as T;
+	} catch {
+		return null;
+	}
 }
 
 /**
@@ -48,12 +54,12 @@ export async function getMembership(userId: string): Promise<Membership | null> 
 		.where(eq(members.user_id, userId))
 		.limit(1);
 	if (!m || m.active !== 1) return null;
-	return {
-		userId,
-		role: m.role as Role,
-		locationId: m.location_id,
-		businessUid: ownerId,
-	};
+	const access = resolveAccess(
+		m.role,
+		parseJson<Module[]>(m.modules),
+		parseJson<number[]>(m.location_ids) ?? (m.location_id !== null ? [m.location_id] : null),
+	);
+	return { userId, businessUid: ownerId, ...access };
 }
 
 /** True when no account exists yet: only then is public sign-up allowed (it creates the owner). */

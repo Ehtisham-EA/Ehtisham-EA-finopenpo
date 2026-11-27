@@ -61,12 +61,16 @@ export const events = pgTable(
 // One business per deployment. Every login is a member with a role; all
 // business data is stored under the owner's uid (the "business uid"), so
 // staff see and change the same products, stock and sales as the owner.
-// role: owner | manager | staff. location_id: the staff member's home
-// location (shop or warehouse); null = any location.
+// role: owner | admin | finance | operations | cashier (see apps/web
+// src/lib/permissions.ts). modules: JSON array of granted modules (admins).
+// location_ids: JSON array of location ids the member may see; null = all.
 export const members = pgTable("members", {
 	user_id: text("user_id").primaryKey(),
 	role: varchar("role", { length: 16 }).notNull(),
+	/** Legacy single home location (Phase 1); copied into location_ids. */
 	location_id: integer("location_id"),
+	modules: text("modules"),
+	location_ids: text("location_ids"),
 	active: integer("active").notNull().default(1),
 	created_at: timestamp("created_at", { withTimezone: true })
 		.notNull()

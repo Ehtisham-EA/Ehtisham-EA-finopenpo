@@ -32,6 +32,8 @@ export interface OrderPlacedData {
 export interface OrderUpdatedData {
 	total_amount?: number;
 	status?: string;
+	/** Set once, for sales made before locations existed. */
+	location_id?: number;
 }
 
 export type OrderEvent =
@@ -86,6 +88,7 @@ export function orderReducer(
 					? { total_amount: d.total_amount }
 					: {}),
 				...(d.status !== undefined ? { status: d.status } : {}),
+				...(d.location_id !== undefined ? { location_id: d.location_id } : {}),
 			};
 		}
 		case "OrderDeleted":

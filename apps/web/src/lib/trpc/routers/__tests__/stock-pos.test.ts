@@ -11,7 +11,7 @@ const owner = createCallerFactory(appRouter)({ user: makeUser("biz-1") });
 const staffAt = (locationId: number) =>
 	createCallerFactory(appRouter)({
 		user: makeUser("biz-1"),
-		actor: { id: "staff-1", name: "Sara", email: "s@x", role: "staff", locationId },
+		actor: { id: "staff-1", name: "Sara", email: "s@x", role: "cashier", modules: ["pos"], locationIds: [locationId] },
 	});
 
 beforeAll(async () => { await pg.exec(SCHEMA_DDL); });

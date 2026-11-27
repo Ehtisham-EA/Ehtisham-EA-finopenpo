@@ -1,7 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod/v4";
 import { listStockMovements, locationMap, productMap, recordStockMovement } from "@/lib/es";
-import { managerProcedure, protectedProcedure, router } from "../init";
+import { assertLocation, moduleProcedure, router, scopeOf } from "../init";
 
 const reasonSchema = z.enum([
 	"initial",
@@ -32,7 +32,7 @@ const movementSchema = z.object({
 });
 
 export const stockRouter = router({
-	movements: protectedProcedure
+	movements: moduleProcedure("inventory")
 		.meta({ openapi: { method: "GET", path: "/stock/movements", tags: ["Stock"], summary: "Stock movement history, newest first" } })
 		.input(
 			z.object({
@@ -42,10 +42,18 @@ export const stockRouter = router({
 			}),
 		)
 		.output(z.array(movementSchema))
-		.query(({ ctx, input }) => listStockMovements(ctx.user.id, input)),
+		.query(async ({ ctx, input }) => {
+			if (input.locationId !== undefined) assertLocation(ctx, input.locationId);
+			const scope = scopeOf(ctx);
+			const list = await listStockMovements(ctx.user.id, input);
+			if (!scope) return list;
+			return list
+				.map((m) => ({ ...m, lines: m.lines.filter((l) => scope.has(l.location_id)) }))
+				.filter((m) => m.lines.length > 0);
+		}),
 
 	/** Set the counted quantity of products at a location; records the difference. */
-	adjust: managerProcedure
+	adjust: moduleProcedure("inventory")
 		.meta({ openapi: { method: "POST", path: "/stock/adjust", tags: ["Stock"], summary: "Correct stock to a counted quantity" } })
 		.input(
 			z.object({
@@ -62,6 +70,7 @@ export const stockRouter = router({
 				productMap(ctx.user.id),
 				locationMap(ctx.user.id),
 			]);
+			assertLocation(ctx, input.locationId);
 			if (!locations.has(input.locationId)) {
 				throw new TRPCError({ code: "NOT_FOUND", message: "Unknown location" });
 			}

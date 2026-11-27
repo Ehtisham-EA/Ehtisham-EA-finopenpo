@@ -10,8 +10,11 @@ export interface BaseUser {
 
 /** The person actually signed in (ctx.user is the business they act for). */
 export interface Actor extends BaseUser {
-  role: "owner" | "manager" | "staff";
-  locationId: number | null;
+  role: "owner" | "admin" | "finance" | "operations" | "cashier";
+  /** Modules this person may use (see apps/web/src/lib/permissions.ts). */
+  modules: string[];
+  /** Locations this person may see; null = all. */
+  locationIds: number[] | null;
 }
 
 export interface TRPCContext {

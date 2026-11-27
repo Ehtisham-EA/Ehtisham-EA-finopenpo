@@ -68,7 +68,7 @@ export default function ProductsPage() {
 	const { data: me } = useQuery(trpc.staff.me.queryOptions());
 	const { data: products = [], isLoading } = useQuery(trpc.products.list.queryOptions());
 	const { data: locations = [] } = useQuery(trpc.locations.list.queryOptions());
-	const canManage = me?.role === "owner" || me?.role === "manager";
+	const canManage = !!me?.modules.includes("inventory");
 	const activeLocations = locations.filter((l) => l.active);
 
 	const [search, setSearch] = useState("");

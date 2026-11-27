@@ -1,5 +1,7 @@
 import { listLocations, createLocation } from "./locations";
+import { type OrderEvent, orderMap } from "./orders";
 import { productMapRaw } from "./products";
+import { eventStore, STREAM } from "./store";
 import { getStockLevels, recordStockMovement } from "./stock";
 
 /**
@@ -39,4 +41,60 @@ export async function ensureLocationSetup(businessUid: string): Promise<void> {
 		});
 		console.log(`[setup] opening stock for ${lines.length} products at ${shop.name}`);
 	}
+
+	// Sales made before locations existed belonged to the one shop.
+	const orders = await orderMap(businessUid);
+	let assigned = 0;
+	for (const o of orders.values()) {
+		if (o.location_id !== null) continue;
+		const events = await eventStore.readStream<OrderEvent>(STREAM.order, o.id);
+		await eventStore.append<OrderEvent>({
+			streamType: STREAM.order,
+			streamId: o.id,
+			expectedVersion: events[events.length - 1]?.version ?? 0,
+			userUid: businessUid,
+			events: [{ type: "OrderUpdated", data: { location_id: shop.id } }],
+		});
+		assigned++;
+	}
+	if (assigned > 0) console.log(`[setup] ${assigned} earlier sales assigned to ${shop.name}`);
+}
+
+/**
+ * Demo installs only (the seeded demo owner exists and DEMO_ACCOUNTS is not
+ * "0"): one login per role, password "test1234", so every dashboard can be
+ * tried. Idempotent.
+ */
+export async function ensureDemoTeam(businessUid: string): Promise<void> {
+	if (process.env.DEMO_ACCOUNTS === "0") return;
+	const { db } = await import("@/lib/db");
+	const { members, user } = await import("@/lib/db/schema");
+	const { eq } = await import("drizzle-orm");
+	const { auth } = await import("@/lib/auth");
+
+	const [owner] = await db.select({ email: user.email }).from(user).where(eq(user.id, businessUid)).limit(1);
+	if (owner?.email !== "test@example.com") return;
+
+	const locations = await listLocations(businessUid);
+	const shop = locations.find((l) => l.kind === "shop");
+	if (!shop) return;
+	const team: { email: string; name: string; role: string; modules?: string[]; locations: number[] | null }[] = [
+		{ email: "admin@example.com", name: "Alex Admin", role: "admin", modules: ["sales", "inventory"], locations: [shop.id] },
+		{ email: "finance@example.com", name: "Farah Finance", role: "finance", locations: null },
+		{ email: "ops@example.com", name: "Omar Operations", role: "operations", locations: null },
+		{ email: "cashier@example.com", name: "Cara Cashier", role: "cashier", locations: [shop.id] },
+	];
+	const ctx = await auth.$context;
+	for (const m of team) {
+		if (await ctx.internalAdapter.findUserByEmail(m.email)) continue;
+		const created = await ctx.internalAdapter.createUser({ email: m.email, name: m.name, emailVerified: false }, { method: "admin" });
+		await ctx.internalAdapter.linkAccount({ userId: created.id, providerId: "credential", accountId: created.id, password: await ctx.password.hash("test1234") });
+		await db.insert(members).values({
+			user_id: created.id,
+			role: m.role,
+			modules: m.modules ? JSON.stringify(m.modules) : null,
+			location_ids: m.locations ? JSON.stringify(m.locations) : null,
+		});
+	}
+	console.log("[setup] demo team ready (admin, finance, ops, cashier @example.com)");
 }
